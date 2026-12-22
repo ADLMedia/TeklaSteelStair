@@ -10,6 +10,10 @@ $env:DOTNET_MULTILEVEL_LOOKUP = "0"
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = "1"
 $env:DOTNET_NOLOGO = "1"
 
+# Eski kurulum dosyasi acik/kilitliyse derlemeye baslamadan dur
+$oldExe = Join-Path $root "dist\StairInstaller.exe"
+if (Test-Path $oldExe) { Remove-Item $oldExe -Force }
+
 Write-Host "=== 1. CAD Gorsellerini Uret ===" -ForegroundColor Cyan
 $env:PYTHONIOENCODING = "utf-8"
 python tools\generate_assets.py

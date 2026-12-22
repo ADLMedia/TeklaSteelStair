@@ -29,3 +29,15 @@ dotnet test tests/StairCore.Tests/StairCore.Tests.csproj -c Release --nologo
 ## Reporting Bugs
 
 Please use the [Bug Report](.github/ISSUE_TEMPLATE/bug_report.yml) template and include your Tekla Structures version, plugin edition (`SteelStair` V1 or `SteelStairPro` V2), stair layout type, and any error logs.
+
+## Releasing
+
+Releases are built locally because the plugins compile against the installed Tekla Structures DLLs.
+
+```powershell
+.\build-all.ps1
+.\build-pro.ps1
+.\tools\verify-release.ps1
+```
+
+Upload the files in `dist\` only after `verify-release.ps1` reports `OK`.
