@@ -2,6 +2,14 @@
 
 All notable changes to **TeklaSteelStair** will be documented in this file.
 
+## [1.0.1] - 2026-12-22
+
+### Fixed
+- **Separate tread assemblies in SteelStair (V1):** the `StairInstaller.exe` published with v1.0.0 was built before the final assembly fix, so treads and landings of an existing stair could stay in one assembly after **Modify**. This release ships the corrected plugin: each tread, landing, column and stringer gets its own assembly. SteelStairPro already contained the fix.
+
+### Changed
+- Build scripts stop early when the previous installer is open, and `tools/verify-release.ps1` checks that both installers contain the current sources before a release.
+
 ## [1.0.0] - 2026-12-22
 
 ### Added

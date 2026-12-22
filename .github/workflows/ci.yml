@@ -28,7 +28,7 @@ jobs:
       - name: Validate PowerShell build scripts (AST)
         shell: pwsh
         run: |
-          $scripts = @("build-all.ps1", "build-pro.ps1")
+          $scripts = @("build-all.ps1", "build-pro.ps1", "tools/verify-release.ps1")
           foreach ($script in $scripts) {
             $tokens = $null
             $errors = $null
