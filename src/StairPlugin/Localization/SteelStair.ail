@@ -1,0 +1,7 @@
+string_utf8 albl_SteelStair
+{
+    entry = ("enu", "Steel Stair");
+    entry = ("deu", "Stahltreppe");
+    entry = ("fra", "Escalier métallique");
+    entry = ("rus", "Стальная лестница");
+};

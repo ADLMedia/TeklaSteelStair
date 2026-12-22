@@ -1,0 +1,7 @@
+string_utf8 albl_SteelStairPro
+{
+    entry = ("enu", "Steel Stair Pro (Railing)");
+    entry = ("deu", "Stahltreppe Pro (Geländer)");
+    entry = ("fra", "Escalier métallique Pro (Garde-corps)");
+    entry = ("rus", "Стальная лестница Pro (Ограждение)");
+};
