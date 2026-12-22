@@ -4,6 +4,10 @@ $env:DOTNET_ROOT = "$env:LOCALAPPDATA\Microsoft\dotnet"
 $env:DOTNET_MULTILEVEL_LOOKUP = "0"
 $dotnet = "$env:DOTNET_ROOT\dotnet.exe"
 
+# Stop before building if the previous installer is open/locked
+$oldExe = "$root\dist\SteelStairProInstaller.exe"
+if (Test-Path $oldExe) { Remove-Item $oldExe -Force }
+
 Write-Host "=== 1) Running StairCore unit tests ==="
 & $dotnet test "$root\tests\StairCore.Tests\StairCore.Tests.csproj" -c Release
 if ($LASTEXITCODE -ne 0) { throw "Unit tests failed" }
