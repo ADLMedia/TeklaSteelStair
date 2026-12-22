@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-validate:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Restore StairCore.Tests
+        run: dotnet restore tests/StairCore.Tests/StairCore.Tests.csproj
+
+      - name: Run StairCore unit tests
+        run: dotnet test tests/StairCore.Tests/StairCore.Tests.csproj -c Release --no-restore --nologo
+
+      - name: Validate PowerShell build scripts (AST)
+        shell: pwsh
+        run: |
+          $scripts = @("build-all.ps1", "build-pro.ps1")
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path $script).Path,
+              [ref]$tokens,
+              [ref]$errors
+            )
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error "$script : $($_.Message)" }
+              exit 1
+            }
+            Write-Host "OK: $script AST valid"
+          }

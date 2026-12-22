@@ -1,0 +1,27 @@
+name: Feature Request
+description: Suggest a new feature or enhancement for SteelStair / SteelStairPro
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: edition
+    attributes:
+      label: Target Edition
+      options:
+        - SteelStair (V1)
+        - SteelStairPro (V2 - Railing)
+        - Both (V1 & V2)
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature Description
+      description: Describe the structural detail, UI improvement, or workflow feature you would like.
+    validations:
+      required: true
+  - type: textarea
+    id: use_case
+    attributes:
+      label: Engineering / Shop Use Case
+      description: Explain how this helps in steel detailing, fabrication, or erection.

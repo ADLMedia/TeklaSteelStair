@@ -1,0 +1,62 @@
+name: Bug Report
+description: Report a bug in SteelStair (V1) or SteelStairPro (V2)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: edition
+    attributes:
+      label: Plugin Edition
+      description: Which plugin edition are you using?
+      options:
+        - SteelStair (V1)
+        - SteelStairPro (V2 - Railing)
+        - Installer (StairInstaller.exe / SteelStairProInstaller.exe)
+    validations:
+      required: true
+  - type: input
+    id: tekla_version
+    attributes:
+      label: Tekla Structures Version
+      description: e.g. 19.0, 2021, 2023.0, 2025.0, 2026.0
+      placeholder: "2025.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: layout_type
+    attributes:
+      label: Stair Layout Type
+      description: Which stair layout was selected?
+      options:
+        - Straight
+        - Straight with Mid-Landing
+        - 90° Turn with Landing (Left/Right)
+        - 90° Turn with 3 Winders (Left/Right)
+        - 90° Turn with 4 Winders (Left/Right)
+        - 180° Turn with Landing (Left/Right)
+        - N/A (Installer / General)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the Bug
+      description: Clear description of what happened vs. what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open Tekla Structures ...
+        2. Select SteelStair / SteelStairPro ...
+        3. Pick bottom & top points ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error Log / Stack Trace
+      description: Paste any error output, installer log, or Tekla message here.
+      render: text
