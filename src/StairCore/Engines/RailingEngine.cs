@@ -71,6 +71,21 @@ namespace StairCore.Engines
             }
 
             List<RailNode> chain = RailingPathBuilder.BuildSidePathChain(p, plan, sideSign, latDist, flightH, landH, topLandingOnly);
+            int cut = chain.FindIndex(n => n.BreakAfter);
+            if (cut >= 0)
+            {
+                EmitRun(p, plan, sideSign, sideCfg, flightMount, landMount, flightH, landH, sideKey, chain.GetRange(0, cut + 1), res);
+                EmitRun(p, plan, sideSign, sideCfg, flightMount, landMount, flightH, landH, sideKey + "2", chain.GetRange(cut + 1, chain.Count - cut - 1), res);
+            }
+            else
+                EmitRun(p, plan, sideSign, sideCfg, flightMount, landMount, flightH, landH, sideKey, chain, res);
+        }
+
+        private static void EmitRun(
+            StairParameters p, StairLayoutPlan plan, int sideSign, RailingSideConfig sideCfg,
+            RailingMountType flightMount, RailingMountType landMount,
+            double flightH, double landH, string sideKey, List<RailNode> chain, StairGeometryResult res)
+        {
             if (chain.Count < 2) return;
 
             RailRunContext ctx = CreateContext(p, plan, res, sideSign, sideKey, flightMount, landMount, flightH, landH);

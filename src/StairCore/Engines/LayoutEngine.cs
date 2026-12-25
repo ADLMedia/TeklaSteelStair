@@ -52,6 +52,8 @@ namespace StairCore.Engines
         public double TopZ;
         public Point3 Pivot;
         public Point3 Centroid;
+        public Point3 FrontOuter; // Basamagin cikista ilk basilan (on) kenarinin dis ucu; on kenar = Pivot -> FrontOuter
+        public Point3 BackOuter;  // Arka kenarin dis ucu
         public List<Point3> Polygon = new List<Point3>(); // 3 veya 4 kose (duzgun disbukey)
         public double SectorAngleDeg;
     }
@@ -68,6 +70,20 @@ namespace StairCore.Engines
 
     public static class LayoutEngine
     {
+        /// <summary>Secilen merdiven tipinin geometrik olarak kurulabildigi en az riht adedi.</summary>
+        public static int MinRiserCount(StairLayoutType layout)
+        {
+            switch (layout)
+            {
+                case StairLayoutType.Straight: return 2;
+                case StairLayoutType.Turn90Winder3Right:
+                case StairLayoutType.Turn90Winder3Left: return 4;
+                case StairLayoutType.Turn90Winder4Right:
+                case StairLayoutType.Turn90Winder4Left: return 5;
+                default: return 4; // 2 + 2 riht
+            }
+        }
+
         public static StairLayoutPlan Compute(StairParameters p, RiserResult r)
         {
             var plan = new StairLayoutPlan { RiserInfo = r };
@@ -235,10 +251,11 @@ namespace StairCore.Engines
             if (is90Winder)
             {
                 int wCount = (p.LayoutType == StairLayoutType.Turn90Winder4Right || p.LayoutType == StairLayoutType.Turn90Winder4Left) ? 4 : 3;
-                int maxN1 = Math.Max(1, N - wCount - 1);
+                int maxN1 = Math.Max(1, N - wCount);
                 int n1 = Clamp(p.FirstFlightRisers, 1, maxN1);
                 int t1 = Math.Max(0, n1 - 1);
-                int n2 = Math.Max(1, N - n1 - wCount);
+                // Ilk doner basamak 1. kolun son rihtini kullanir: donusten sonra N - (n1 + wCount - 1) riht kalir
+                int n2 = Math.Max(1, N - n1 - wCount + 1);
                 int t2 = p.IncludeTopTread ? n2 : Math.Max(0, n2 - 1);
                 double xBox0 = t1 * G;
                 double xBox1 = xBox0 + W;
@@ -505,6 +522,8 @@ namespace StairCore.Engines
                 GlobalStepIndex = globalIdx,
                 TopZ = topZ,
                 Pivot = pivot,
+                FrontOuter = pStart,
+                BackOuter = pEnd,
                 Centroid = centroid,
                 Polygon = poly,
                 SectorAngleDeg = sectorDeg

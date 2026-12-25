@@ -32,7 +32,7 @@ namespace StairCore.Engines.Railing
                 FlightSegment fl = plan.Flights[0];
                 Vector3 outN = new Vector3(fl.DirY.X * sideSign, fl.DirY.Y * sideSign, 0);
                 nodes.Add(new RailNode(fl.ToWorld(-nosing, yOff, fl.RiserHeight), flightH, false, outN, fl.Index));
-                nodes.Add(new RailNode(fl.ToWorld(fl.RunLength, yOff, fl.RiserCount * fl.RiserHeight), flightH, false, outN, fl.Index));
+                AddTopFlightEnd(p, plan, nodes, fl, yOff, flightH, effLandH, outN);
                 AppendTopLandingRailNodes(p, plan, sideSign, latDist, effLandH, nodes);
                 ApplyStartEndOffsets(p, nodes);
                 return nodes;
@@ -48,8 +48,8 @@ namespace StairCore.Engines.Railing
 
                 nodes.Add(new RailNode(fl1.ToWorld(-nosing, yOff, fl1.RiserHeight), flightH, false, outN, fl1.Index));
                 AddRailNode(nodes, new RailNode(new Point3(land.MinX, yOff, land.Elevation), effLandH, true, outN, -1));
-                AddRailNode(nodes, new RailNode(new Point3(land.MaxX, yOff, land.Elevation), effLandH, true, outN, -1));
-                AddRailNode(nodes, new RailNode(fl2.ToWorld(fl2.RunLength, yOff, fl2.RiserCount * fl2.RiserHeight), flightH, false, outN, fl2.Index));
+                AddRailNode(nodes, new RailNode(fl2.ToWorld(PitchLineStart(p, fl2, land.MaxX - land.MinX), yOff, 0), effLandH, true, outN, -1));
+                AddTopFlightEnd(p, plan, nodes, fl2, yOff, flightH, effLandH, outN);
                 AppendTopLandingRailNodes(p, plan, sideSign, latDist, effLandH, nodes);
                 ApplyStartEndOffsets(p, nodes);
                 return nodes;
@@ -69,11 +69,10 @@ namespace StairCore.Engines.Railing
                 bool isOuter = (sideSign == -turnSign);
                 if (isOuter)
                 {
-                    double xOuter = land.MaxX + (latDist - p.StairWidth / 2.0);
+                    Point3 fl2Start = fl2.ToWorld(PitchLineStart(p, fl2, p.StairWidth), yOff, 0);
                     AddRailNode(nodes, new RailNode(new Point3(land.MinX, yOff, land.Elevation), effLandH, true, out1, -1));
-                    AddRailNode(nodes, new RailNode(new Point3(xOuter, yOff, land.Elevation), effLandH, true, out1, -1));
-                    Point3 fl2Start = fl2.ToWorld(0, yOff, 0);
-                    AddRailNode(nodes, new RailNode(new Point3(xOuter, fl2Start.Y, land.Elevation), effLandH, true, out2, -1));
+                    AddRailNode(nodes, new RailNode(new Point3(fl2Start.X, yOff, land.Elevation), effLandH, true, out1, -1));
+                    AddRailNode(nodes, new RailNode(fl2Start, effLandH, true, out2, -1));
                 }
                 else
                 {
@@ -81,7 +80,7 @@ namespace StairCore.Engines.Railing
                     AddRailNode(nodes, new RailNode(new Point3(land.MinX, yOff, land.Elevation), effLandH, true, out1, -1));
                     AddRailNode(nodes, new RailNode(new Point3(fl2Start.X, fl2Start.Y, land.Elevation), effLandH, true, out2, -1));
                 }
-                AddRailNode(nodes, new RailNode(fl2.ToWorld(fl2.RunLength, yOff, fl2.RiserCount * fl2.RiserHeight), flightH, false, out2, fl2.Index));
+                AddTopFlightEnd(p, plan, nodes, fl2, yOff, flightH, effLandH, out2);
                 AppendTopLandingRailNodes(p, plan, sideSign, latDist, effLandH, nodes);
                 ApplyStartEndOffsets(p, nodes);
                 return nodes;
@@ -104,11 +103,10 @@ namespace StairCore.Engines.Railing
                 {
                     double xOuter = land.MaxX + (latDist - p.StairWidth / 2.0);
                     AddRailNode(nodes, new RailNode(new Point3(land.MinX, yOff, land.Elevation), effLandH, true, out1, -1));
-                    if (p.RailingLandingBack)
-                    {
-                        AddRailNode(nodes, new RailNode(new Point3(xOuter, yOff, land.Elevation), effLandH, true, out1, -1));
-                        AddRailNode(nodes, new RailNode(new Point3(xOuter, fl2Start.Y, land.Elevation), effLandH, true, out2, -1));
-                    }
+                    // Sahanlik arkasi istenmediyse hat burada kesilir; tek parca devam etse korkuluk cikis yolunu kapatirdi
+                    AddRailNode(nodes, new RailNode(new Point3(xOuter, yOff, land.Elevation), effLandH, true, out1, -1) { BreakAfter = !p.RailingLandingBack });
+                    AddRailNode(nodes, new RailNode(new Point3(xOuter, fl2Start.Y, land.Elevation), effLandH, true, out2, -1));
+                    fl2Start = fl2.ToWorld(PitchLineStart(p, fl2, xOuter - land.MinX), yOff, 0);
                     AddRailNode(nodes, new RailNode(new Point3(fl2Start.X, fl2Start.Y, land.Elevation), effLandH, true, out2, -1));
                 }
                 else
@@ -116,7 +114,7 @@ namespace StairCore.Engines.Railing
                     AddRailNode(nodes, new RailNode(new Point3(land.MinX, yOff, land.Elevation), effLandH, true, out1, -1));
                     AddRailNode(nodes, new RailNode(new Point3(fl2Start.X, fl2Start.Y, land.Elevation), effLandH, true, out2, -1));
                 }
-                AddRailNode(nodes, new RailNode(fl2.ToWorld(fl2.RunLength, yOff, fl2.RiserCount * fl2.RiserHeight), flightH, false, out2, fl2.Index));
+                AddTopFlightEnd(p, plan, nodes, fl2, yOff, flightH, effLandH, out2);
                 AppendTopLandingRailNodes(p, plan, sideSign, latDist, effLandH, nodes);
                 ApplyStartEndOffsets(p, nodes);
                 return nodes;
@@ -154,13 +152,43 @@ namespace StairCore.Engines.Railing
                 if (fl2 != null)
                 {
                     AddRailNode(nodes, new RailNode(fl2.ToWorld(0, yOff, 0), flightH, false, out2, fl2.Index));
-                    AddRailNode(nodes, new RailNode(fl2.ToWorld(fl2.RunLength, yOff, fl2.RiserCount * fl2.RiserHeight), flightH, false, out2, fl2.Index));
+                    AddTopFlightEnd(p, plan, nodes, fl2, yOff, flightH, effLandH, out2);
                 }
                 AppendTopLandingRailNodes(p, plan, sideSign, latDist, effLandH, nodes);
                 ApplyStartEndOffsets(p, nodes);
             }
 
             return nodes;
+        }
+
+        /// <summary>
+        /// 2. kolun burun cizgisinin sahanlik kotuna indigi yer (kol yerel X). Ilk basamak bir riht yukarida basladigi icin
+        /// korkuluk egimi sahanlik kenarindan degil buradan baslar; aksi halde ilk basamaklarda bir riht alcak kalir.
+        /// Sahanlikta yer yoksa (ic kose) 0.
+        /// </summary>
+        private static double PitchLineStart(StairParameters p, FlightSegment fl, double room)
+        {
+            double back = fl.Going + p.TreadNosing;
+            return room > back + 60.0 ? -back : 0.0;
+        }
+
+        /// <summary>Son kolun ust ucu. Doseme hizasinda son basamak varsa egim onun burnunda biter, sonra duz gider.</summary>
+        private static void AddTopFlightEnd(
+            StairParameters p, StairLayoutPlan plan, List<RailNode> nodes, FlightSegment fl,
+            double yOff, double flightH, double landH, Vector3 outN)
+        {
+            double zEnd = fl.RiserCount * fl.RiserHeight;
+            if (fl.TreadCount >= fl.RiserCount && fl.TreadCount >= 2)
+            {
+                Point3 knee = fl.ToWorld((fl.TreadCount - 1) * fl.Going - p.TreadNosing, yOff, zEnd);
+                if (plan.TopLanding != null && p.RailingTopLandingSides != 1)
+                {
+                    AddRailNode(nodes, new RailNode(knee, landH, true, outN, -1));
+                    return; // ust sahanlik hatti ayni kotta devam eder
+                }
+                AddRailNode(nodes, new RailNode(knee, flightH, false, outN, fl.Index));
+            }
+            AddRailNode(nodes, new RailNode(fl.ToWorld(fl.RunLength, yOff, zEnd), flightH, false, outN, fl.Index));
         }
 
         private static void AppendTopLandingRailNodes(
@@ -181,7 +209,9 @@ namespace StairCore.Engines.Railing
                 pStart.Y + tl.DirX.Y * len,
                 tl.Elevation);
 
-            AddRailNode(nodes, new RailNode(pStart, landH, true, outN, -1));
+            RailNode prev = nodes.Count > 0 ? nodes[nodes.Count - 1] : null;
+            if (prev == null || !prev.IsLanding || Math.Abs(prev.BasePt.Z - tl.Elevation) > 1.0)
+                AddRailNode(nodes, new RailNode(pStart, landH, true, outN, -1));
             AddRailNode(nodes, new RailNode(pEnd, landH, true, outN, -1));
         }
 

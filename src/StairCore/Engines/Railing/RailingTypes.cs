@@ -14,6 +14,7 @@ namespace StairCore.Engines.Railing
         public bool IsLanding;
         public Vector3 OutNormal;   // Merdiven disina dogru birim yatay vektor
         public int FlightIndex;     // -1 ise sahanlik/doner
+        public bool BreakAfter;     // Korkuluk bu noktada biter, sonraki noktadan yeni hat baslar
 
         public RailNode(Point3 basePt, double railHeight, bool isLanding, Vector3 outNormal, int flightIndex = -1)
         {
@@ -147,7 +148,7 @@ namespace StairCore.Engines.Railing
         {
             var result = new List<double>();
             if (string.IsNullOrEmpty(spec)) return result;
-            string[] tokens = spec.Split(new[] { ' ', ',', ';', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            string[] tokens = BoltGridHelper.NormalizeDecimalComma(spec).Split(new[] { ' ', ',', ';', '\t' }, StringSplitOptions.RemoveEmptyEntries);
             foreach (string tok in tokens)
             {
                 int star = tok.IndexOf('*');

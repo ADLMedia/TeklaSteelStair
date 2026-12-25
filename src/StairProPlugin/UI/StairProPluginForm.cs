@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
 using StairCore.Engines;
+using StairCore.Models;
 using StairProPlugin.Localization;
 using StairProPlugin.Plugin;
 using StairProPlugin.UI.Controls;
@@ -2140,7 +2141,8 @@ namespace StairProPlugin.UI
                     if (!def.TryGetValue(kv.Key, out defVal)) continue;
 
                     var tb = kv.Value.Input as TextBox;
-                    if (tb != null && (string.IsNullOrEmpty(tb.Text) || tb.Text.Trim().Length == 0))
+                    // Istege bagli listelerde bos = "yok"; baska merdivenin degeri yazilmaz
+                    if (tb != null && !BlankInputFiller.IsOptionalList(kv.Key) && (string.IsNullOrEmpty(tb.Text) || tb.Text.Trim().Length == 0))
                     {
                         tb.Text = defVal;
                     }
@@ -2179,6 +2181,7 @@ namespace StairProPlugin.UI
         /// </summary>
         private void PushAllValuesToManager()
         {
+            FillEmptyControlsUiOnly(null); // silinmis kutular modele bos gitmesin
             var textSnap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var comboSnap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var filterSnap = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -2199,11 +2202,7 @@ namespace StairProPlugin.UI
                 {
                     string attr = kv.Key;
                     string sVal;
-                    bool allowEmpty = string.Equals(attr, "BoltDel", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(attr, "ColBoltDel", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(attr, "RlBoltDel", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(attr, "RlSpcList", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(attr, "RlMidHList", StringComparison.OrdinalIgnoreCase);
+                    bool allowEmpty = BlankInputFiller.IsOptionalList(attr);
                     if (textSnap.TryGetValue(attr, out sVal) && (sVal.Length > 0 || allowEmpty))
                         SetTypedAttributeValue(kv.Value.Input, attr, sVal);
 
@@ -2275,11 +2274,7 @@ namespace StairProPlugin.UI
             foreach (var kv in _fields)
             {
                 var tb = kv.Value.Input as TextBox;
-                bool allowEmpty = string.Equals(kv.Key, "BoltDel", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(kv.Key, "ColBoltDel", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(kv.Key, "RlBoltDel", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(kv.Key, "RlSpcList", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(kv.Key, "RlMidHList", StringComparison.OrdinalIgnoreCase);
+                bool allowEmpty = BlankInputFiller.IsOptionalList(kv.Key);
                 if (tb != null && (allowEmpty || !string.IsNullOrEmpty(tb.Text.Trim()))) map[kv.Key] = tb.Text.Trim();
                 var cb = kv.Value.Input as ComboBox;
                 if (cb != null && cb.SelectedIndex >= 0) map[kv.Key] = cb.SelectedIndex.ToString(CultureInfo.InvariantCulture);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace StairCore.Engines
 {
@@ -10,8 +11,17 @@ namespace StairCore.Engines
     /// </summary>
     public static class BoltGridHelper
     {
+        /// <summary>
+        /// Virgul hem ayirici ("60,100") hem ondalik ("62,5") yazilabiliyor: virgulden sonra tek rakam varsa ondaliktir.
+        /// </summary>
+        internal static string NormalizeDecimalComma(string spec)
+        {
+            return string.IsNullOrEmpty(spec) ? spec : Regex.Replace(spec, @"(?<=\d),(?=\d(?!\d))", ".");
+        }
+
         public static List<double> ParseSpacings(string spec)
         {
+            spec = NormalizeDecimalComma(spec);
             var gaps = new List<double>();
             if (!string.IsNullOrEmpty(spec))
             {

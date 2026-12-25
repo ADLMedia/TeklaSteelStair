@@ -74,18 +74,16 @@ namespace StairPlugin.Plugin
                     return false;
                 }
 
+                // Once ust nokta secildiyse yer degistir: merdiven alttan yukari kurulur (kotlar elle girildiyse yonu kullanici belirler)
+                bool customElev = (IsDefaultValue(_data.UseCustomElev) ? UserDefaultsStore.GetInt(UserDefaultsStore.Load(), "UseCustomElev", 0) : _data.UseCustomElev) == 1;
+                if (!customElev && p1.Z - p2.Z > 0.1) { Point t = p1; p1 = p2; p2 = t; }
+
                 // Secilen noktalarin kotlarini sakla -> kullanici 'Kotlari elle gir' actiginda dogrudan hazir gelsin
                 UserDefaultsStore.SavePickedElevations(p1.Z, p2.Z);
 
-                var preErrors = new List<string>();
-                StairParameters sp = BuildParameters(p1, p2, preErrors);
-                LogRun(p1, p2, _data, sp, preErrors);
-
-                if (preErrors.Count > 0)
-                {
-                    ShowError("Eksik veya hatalı parametreler:\n• " + string.Join("\n• ", preErrors.ToArray()));
-                    return false;
-                }
+                var notes = new List<string>();
+                StairParameters sp = BuildParameters(p1, p2, notes);
+                LogRun(p1, p2, _data, sp, notes);
 
                 StairGeometryResult result = StairGeometryEngine.Build(sp);
                 if (!result.Success)
@@ -93,6 +91,8 @@ namespace StairPlugin.Plugin
                     ShowError("Geometri doğrulama hatası:\n• " + string.Join("\n• ", result.Errors.ToArray()));
                     return false;
                 }
+
+                result.Warnings.InsertRange(0, notes);
 
                 double dx = p2.X - p1.X, dy = p2.Y - p1.Y;
                 double len = Math.Sqrt(dx * dx + dy * dy);
@@ -125,6 +125,9 @@ namespace StairPlugin.Plugin
                     return false;
                 }
 
+                if (inserted < total)
+                    result.Warnings.Insert(0, (total - inserted) + " parça oluşturulamadı; profil/malzeme kataloğunu kontrol edin: " + TeklaModelBuilder.FailedProfiles);
+
                 string modeLabel = sp.TreadAssemblyMode == ComponentAssemblyMode.SubAssemblyToStringer
                     ? "alt-montaj"
                     : (sp.TreadAssemblyMode == ComponentAssemblyMode.SiteWelded ? "şantiye kaynaklı bağımsız montaj" : "bağımsız montaj");
@@ -148,10 +151,24 @@ namespace StairPlugin.Plugin
             return true;
         }
 
-        private StairParameters BuildParameters(Point p1, Point p2, List<string> errors)
+        private const double DefaultRise = 3000.0;
+
+        private bool IsUnset(object v)
         {
-            var d = _data;
+            if (v is int) return IsDefaultValue((int)v);
+            if (v is double) return IsDefaultValue((double)v);
+            return IsDefaultValue(v as string ?? "");
+        }
+
+        private StairParameters BuildParameters(Point p1, Point p2, List<string> notes)
+        {
             var def = UserDefaultsStore.Load();
+            bool riserCountMissing = !IsDefaultValue(_data.AutoRiser) && (IsDefaultValue(_data.RiserCount) || _data.RiserCount < 2);
+            int filled;
+            var d = BlankInputFiller.Fill(_data, def, UserDefaultsStore.GetBuiltInDefaults(), IsUnset, out filled);
+            if (riserCountMissing) d.AutoRiser = 1; // adet yoksa yukseklikten hesapla
+            if (filled > 0)
+                LogLine("Filled " + filled + " blank/invalid fields with defaults");
             var sp = new StairParameters();
 
             sp.LayoutType = (StairLayoutType)(IsDefaultValue(d.Layout) ? UserDefaultsStore.GetInt(def, "Layout", 0) : d.Layout);
@@ -366,28 +383,19 @@ namespace StairPlugin.Plugin
             sp.PickedVerticalRise = p2.Z - p1.Z;
             sp.PickedHorizontalSpan = Math.Sqrt((p2.X - p1.X) * (p2.X - p1.X) + (p2.Y - p1.Y) * (p2.Y - p1.Y));
 
-            if (!sp.UseCustomElevations && sp.PickedVerticalRise <= 0.1)
-                errors.Add("Seçilen iki nokta arasında pozitif kot farkı yok (ΔZ = " + sp.PickedVerticalRise.ToString("0.#", CultureInfo.InvariantCulture) + " mm). Üst noktayı daha yüksek kotta seçin veya 'Kotları elle gir' seçin.");
-            if (sp.UseCustomElevations && sp.EndElevation <= sp.StartElevation)
-                errors.Add("Bitiş kotu (Z2), başlangıç kotundan (Z1) büyük olmalıdır.");
-            if (sp.AutoGoingFromSpan && sp.PickedHorizontalSpan <= 1.0)
-                errors.Add("'G'yi mesafeden hesapla' açıkken seçilen iki nokta arası yatay mesafe pozitif olmalıdır.");
-
-            // Bos birakilan profil/malzeme alanlarinda sessizce yerlesik varsayilanlari kullan (Tekla yerel makrolari gibi)
-            if (string.IsNullOrEmpty(sp.StringerProfile) || sp.StringerProfile.Trim().Length == 0)
-                sp.StringerProfile = UserDefaultsStore.GetString(def, "StringerProfile", "P200*100*2");
-            if (string.IsNullOrEmpty(sp.StringerMaterial) || sp.StringerMaterial.Trim().Length == 0)
-                sp.StringerMaterial = UserDefaultsStore.GetString(def, "StringerMaterial", "S235JR");
-            if (string.IsNullOrEmpty(sp.TreadFrameProfile) || sp.TreadFrameProfile.Trim().Length == 0)
-                sp.TreadFrameProfile = UserDefaultsStore.GetString(def, "TreadProfile", "P40*40*2");
-            if (string.IsNullOrEmpty(sp.TreadStiffenerProfile) || sp.TreadStiffenerProfile.Trim().Length == 0)
-                sp.TreadStiffenerProfile = UserDefaultsStore.GetString(def, "StiffProfile", "P40*40*2");
-            if (string.IsNullOrEmpty(sp.TreadMaterial) || sp.TreadMaterial.Trim().Length == 0)
-                sp.TreadMaterial = UserDefaultsStore.GetString(def, "TreadMaterial", "S235JR");
-            if (string.IsNullOrEmpty(sp.PedestalProfile) || sp.PedestalProfile.Trim().Length == 0)
-                sp.PedestalProfile = UserDefaultsStore.GetString(def, "PedestalProfile", "P200*100*2");
-            if (string.IsNullOrEmpty(sp.ColumnProfile) || sp.ColumnProfile.Trim().Length == 0)
-                sp.ColumnProfile = UserDefaultsStore.GetString(def, "ColProf", "P100*100*4");
+            // Kot farki yoksa (iki nokta ayni kotta secildi) merdiven yine olussun: varsayilan yukseklikle kur, kullanici oradan ayarlasin
+            if (sp.UseCustomElevations ? sp.EndElevation - sp.StartElevation <= 0.1 : sp.PickedVerticalRise <= 0.1)
+            {
+                if (!sp.UseCustomElevations) sp.StartElevation = p1.Z;
+                sp.UseCustomElevations = true;
+                sp.EndElevation = sp.StartElevation + DefaultRise;
+                notes.Add("Başlangıç ve bitiş arasında kot farkı yok; yükseklik " + DefaultRise.ToString("0", CultureInfo.InvariantCulture) + " mm alındı. 'Kotları elle gir' ile değiştirin.");
+            }
+            if (sp.AutoGoingFromSpan && sp.PickedHorizontalSpan <= 100.0)
+            {
+                sp.AutoGoingFromSpan = false;
+                notes.Add("İki nokta arası yatay mesafe yok; girilen G kullanıldı.");
+            }
 
             return sp;
         }
