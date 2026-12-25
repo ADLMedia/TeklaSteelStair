@@ -9,6 +9,8 @@ namespace StairCore.Engines
         public double TotalRise;
         public int RiserCount;
         public double RiserHeight;
+        public double FirstRiserExtra;
+        public double FirstRiserHeight { get { return RiserHeight + FirstRiserExtra; } }
         public int TreadCount;
         public double ActualGoing;
         public double TotalRun;
@@ -33,9 +35,10 @@ namespace StairCore.Engines
             var r = new RiserResult();
             r.TotalRise = p.UseCustomElevations ? p.EndElevation - p.StartElevation : p.PickedVerticalRise;
             r.RiserCount = (p.AutoRiserCount || p.RiserCount < 2)
-                ? RecommendRiserCount(r.TotalRise)
+                ? RecommendRiserCount(r.TotalRise - p.FirstRiserExtra)
                 : p.RiserCount;
-            r.RiserHeight = r.TotalRise / r.RiserCount;
+            r.FirstRiserExtra = p.FirstRiserExtra;
+            r.RiserHeight = (r.TotalRise - r.FirstRiserExtra) / r.RiserCount;
             r.TreadCount = p.IncludeTopTread ? r.RiserCount : r.RiserCount - 1;
             if (r.TreadCount < 1) r.TreadCount = 1;
             r.ActualGoing = ResolveGoing(p, r);

@@ -7,34 +7,15 @@ using StairCore.Output;
 
 namespace StairCore.Engines.Railing
 {
-    internal class RailNode
-    {
-        public Point3 BasePt;       // Yurume/burun hatti uzerindeki 3B nokta
-        public double RailHeight;   // Kolda Hf, sahanlikta Hl
-        public bool IsLanding;
-        public Vector3 OutNormal;   // Merdiven disina dogru birim yatay vektor
-        public int FlightIndex;     // -1 ise sahanlik/doner
-        public bool BreakAfter;     // Korkuluk bu noktada biter, sonraki noktadan yeni hat baslar
-
-        public RailNode(Point3 basePt, double railHeight, bool isLanding, Vector3 outNormal, int flightIndex = -1)
-        {
-            BasePt = basePt;
-            RailHeight = railHeight;
-            IsLanding = isLanding;
-            OutNormal = outNormal;
-            FlightIndex = flightIndex;
-        }
-    }
-
     internal class PostPlacement
     {
-        public Point3 BasePt;
-        public Point3 TopPt;
+        public double S;               // hat uzerindeki yer
+        public Point3 P;               // eksen; Z = burun cizgisi / doseme kotu
+        public Vector3 Out;            // merdiven disina dogru yatay birim vektor
+        public Vector3 Run;            // hat yonunde yatay birim vektor
         public bool IsLanding;
-        public Vector3 OutNormal;
-        public Vector3 TangentDir;
-        public double Slope;
-        public int SegmentIndex;
+        public double RailZ;           // ust kupeste ekseninin buradaki kotu
+        public double RailSlope;
     }
 
     internal class RailRunContext
@@ -42,8 +23,15 @@ namespace StairCore.Engines.Railing
         public StairParameters Params;
         public StairLayoutPlan Plan;
         public StairGeometryResult Result;
-        public int SideSign;
+        public RailPath Path;
+        public List<PostPlacement> Posts;
+        public List<HostFace> Hosts;
+        public double Lateral;         // kol ekseninden korkuluk eksenine
+        public List<SZ> TopLine;       // ust kupeste ekseni
         public string SideKey;
+        public double PostLat;         // dikmenin (cift lamada takimin) enine olcusu
+        public double PostRun;         // hat yonundeki olcusu
+        public double LeafLat, LeafRun; // tek lamanin olculeri
         public RailingMountType FlightMount;
         public RailingMountType LandingMount;
         public double FlightHeight;
@@ -59,8 +47,6 @@ namespace StairCore.Engines.Railing
         public double TopRailW;
         public double MidRailH;
         public double MidRailW;
-        public double PostH;
-        public double PostW;
 
         public string TopProf, TopMat, TopCls, TopName, TopPre;
         public int TopNo;
@@ -74,14 +60,58 @@ namespace StairCore.Engines.Railing
 
     internal static class RailingHelpers
     {
-        public static RailingMountType ResolveFlightMount(StairParameters p)
+        /// <summary>Yatay/egimli eleman kesitinin dusey ve enine olculeri (Top/Below: yukseklik duseydir).</summary>
+        public static void VerticalAndSide(string profile, ProfileRotation rot, out double vertical, out double side)
         {
-            if (p.RailingMountType != RailingMountType.AutoByStringer)
-                return p.RailingMountType;
+            double h, w;
+            ProfileDimensionParser.Parse(profile, out h, out w);
+            bool turned = rot == ProfileRotation.Front || rot == ProfileRotation.Back;
+            vertical = turned ? w : h;
+            side = turned ? h : w;
+        }
 
+        public static bool IsRound(string profile)
+        {
+            string s = (profile ?? "").Trim().ToUpperInvariant();
+            return s.StartsWith("D") || s.StartsWith("CHS") || s.StartsWith("RO") || s.StartsWith("RD") || s.StartsWith("PD") || s.StartsWith("PIPE");
+        }
+
+        public static bool IsSideMount(RailingMountType mount)
+        {
+            return mount == RailingMountType.SideBoltedPlate
+                || mount == RailingMountType.SideStandoffBracket
+                || mount == RailingMountType.TreadSideMounted
+                || mount == RailingMountType.SideBracketAngle
+                || mount == RailingMountType.SideWelded;
+        }
+
+        /// <summary>Kollarin dis yuzundeki limonun eksenden uzakligi; kenarda limon yoksa 0.</summary>
+        public static double StringerFace(StairParameters p, StairLayoutPlan plan, List<HostFace> hosts, int side, out bool hollow)
+        {
+            hollow = false;
+            double best = 0;
+            foreach (FlightSegment fl in plan.Flights)
+            {
+                Vector3 n = fl.DirY * side;
+                Point3 mid = fl.ToWorld(fl.RunLength / 2.0, 0, 0);
+                foreach (HostFace f in hosts)
+                {
+                    if (!f.IsStringer || MountHosts.Dot(f.Normal, n) < 0.999) continue;
+                    double g = MountHosts.Dot(f.Origin - mid, n), lo, hi;
+                    if (g < p.StairWidth / 2.0 - 60.0 || g > p.StairWidth / 2.0 + 250.0) continue;
+                    if (!f.ZRange(MountHosts.Dot(mid - f.Origin, f.Along), out lo, out hi)) continue;
+                    if (g > best) { best = g; hollow = f.IsHollow; }
+                }
+            }
+            return best;
+        }
+
+        public static RailingMountType ResolveFlightMount(StairParameters p, double stringerFace, bool hollow)
+        {
+            if (p.RailingMountType != RailingMountType.AutoByStringer) return p.RailingMountType;
             if (p.StringerType == StringerType.PlateStraight) return RailingMountType.TopWelded;
-            if (p.StringerType == StringerType.PlateSawtooth) return RailingMountType.SideBoltedPlate;
-            return RailingMountType.TreadSideMounted;
+            if (stringerFace < 1.0) return RailingMountType.TreadSideMounted;
+            return hollow ? RailingMountType.SideWelded : RailingMountType.SideBoltedPlate;
         }
 
         public static RailingMountType ResolveLandingMount(StairParameters p, RailingMountType flightMount)
@@ -97,48 +127,31 @@ namespace StairCore.Engines.Railing
             }
         }
 
-        public static bool IsSideMount(RailingMountType mount)
+        /// <summary>Kaydin eksenden kacikligi: dikmenin ic/dis yuzune kaynakli modlarda kayit yuzun disindadir.</summary>
+        public static double FaceShift(RailRunContext ctx, double railSide)
         {
-            return mount == RailingMountType.SideBoltedPlate
-                || mount == RailingMountType.SideStandoffBracket
-                || mount == RailingMountType.TreadSideMounted
-                || mount == RailingMountType.SideBracketAngle;
-        }
-
-        public static double GetLateralOffsetFromCenter(StairParameters p, RailingMountType mount)
-        {
-            bool isPlate = (p.StringerType == StringerType.PlateStraight || p.StringerType == StringerType.PlateSawtooth);
-            double tPlate = isPlate ? Math.Max(1.0, p.PlateThickness) : 0.0;
-            double halfW = p.StairWidth / 2.0;
-
-            if (!IsSideMount(mount))
-            {
-                if (isPlate)
-                    return halfW + tPlate / 2.0;
-                return Math.Max(10.0, halfW - Math.Min(Math.Max(0.0, p.RailingSideOffset), halfW * 0.45));
-            }
-            return Math.Max(10.0, halfW + tPlate + p.RailingSideOffset);
-        }
-
-        public static double GetStraightPlateTopLift(StairParameters p, RailingMountType mount, bool isLanding, double slope)
-        {
-            if (IsSideMount(mount) || p.StringerType != StringerType.PlateStraight) return 0.0;
-            return isLanding ? p.PlateTopMargin : (p.PlateTopMargin * Math.Sqrt(1.0 + slope * slope));
-        }
-
-        public static double GetRailLateralShift(RailRunContext ctx, int sideSign)
-        {
-            // Dikme ic/dis yuzune kaynakli modlarda kayitlari dikme yuzune ofsetle
-            double postSpan = ctx.PostW;
-            if (ctx.Params.RailingPostStyle == RailingPostStyle.TwinFlatBar)
-                postSpan = Math.Max(4.0, ctx.Params.RailingTwinGap) + 2.0 * Math.Min(ctx.PostH, ctx.PostW);
-
-            double shiftMag = postSpan * 0.5 + ctx.MidRailW * 0.5;
-            if (ctx.Params.RailingRailMountStyle == RailingRailMountStyle.FaceMountedInner)
-                return -shiftMag; // OutNormal'in tersi -> merdiven icine dogru
-            if (ctx.Params.RailingRailMountStyle == RailingRailMountStyle.FaceMountedOuter)
-                return +shiftMag; // OutNormal yonunde -> merdiven disina dogru
+            if (ctx.Params.RailingRailMountStyle == RailingRailMountStyle.FaceMountedInner) return -(ctx.PostLat + railSide) * 0.5;
+            if (ctx.Params.RailingRailMountStyle == RailingRailMountStyle.FaceMountedOuter) return (ctx.PostLat + railSide) * 0.5;
             return 0.0;
+        }
+
+        /// <summary>Duz yan sacin ust kenari basamak burnu cizgisinin bu kadar ustundedir.</summary>
+        public static double PlateLift(StairParameters p, double slope)
+        {
+            return p.StringerType == StringerType.PlateStraight ? p.PlateTopMargin * Math.Sqrt(1.0 + slope * slope) : 0.0;
+        }
+
+        /// <summary>Merkezi c, iki ekseni ve yari boylari verilen dikdortgen sac.</summary>
+        public static ContourPlateSpec Plate(RailRunContext ctx, Point3 c, Vector3 a, double halfA, Vector3 b, double halfB, double thk,
+            string mat, string name, string pre, int no, string cls, string tag)
+        {
+            return new ContourPlateSpec
+            {
+                Points = new List<Point3> { c + a * -halfA + b * -halfB, c + a * halfA + b * -halfB, c + a * halfA + b * halfB, c + a * -halfA + b * halfB },
+                Thickness = thk, Material = mat, Name = name, PartPrefix = pre, PartStartNumber = no,
+                AssemblyPrefix = ctx.AsmPrefix, AssemblyStartNumber = ctx.AsmStart, Class = cls,
+                DepthPosition = BeamDepth.Middle, AssemblyGroup = ctx.AsmGroup, IsGroupMainPart = false, PartTag = tag
+            };
         }
 
         /// <summary>
@@ -174,99 +187,46 @@ namespace StairCore.Engines.Railing
         }
 
         /// <summary>
-        /// Verilen baglanti noktasina en yakin etiketli limon saci, limon kirisi veya basamak yan kirisini bulur.
-        /// Boylece Tekla civatalari hem dikme plakasini hem gercek merdiven limonu/basamagini birlikte deler!
+        /// Plaka merkezine civata/delik grubu. Delikler plaka ve arkadaki yuz icinde kenar mesafesini korur;
+        /// sigmayan grup daraltilir, yine sigmazsa hic konmaz (plaka kaynaklanir).
         /// </summary>
-        public static string FindNearestHostTag(StairGeometryResult res, Point3 pt, double maxDist)
+        public static bool EmitBolts(StairParameters p, Point3 c, Vector3 x, Vector3 y, double halfX, double halfY, ProfileRotation rot,
+            string plateTag, string hostTag, double cutLength, StairGeometryResult res)
         {
-            string bestTag = null;
-            double bestD = maxDist;
-
-            // 1) Limon & sahanlik yan saclari (STR_PL_*, STR_LPL_*, STR_TLPL_*, STR_WPL_*)
-            for (int i = 0; i < res.Plates.Count; i++)
-            {
-                ContourPlateSpec pl = res.Plates[i];
-                if (string.IsNullOrEmpty(pl.PartTag) || !pl.PartTag.StartsWith("STR_")) continue;
-                if (pl.Points == null || pl.Points.Count < 3) continue;
-                double d = PointToBoundingBoxDist(pt, pl.Points);
-                if (d < bestD)
-                {
-                    bestD = d;
-                    bestTag = pl.PartTag;
-                }
-            }
-
-            // 2) Profil limon kirisleri (STR_BM_*) ve basamak yan cerceveleri (TRD_L_*, TRD_R_*)
-            for (int i = 0; i < res.Beams.Count; i++)
-            {
-                BeamSpec bm = res.Beams[i];
-                if (string.IsNullOrEmpty(bm.PartTag)) continue;
-                if (!bm.PartTag.StartsWith("STR_") && !bm.PartTag.StartsWith("TRD_")) continue;
-                double d = PointToSegmentDist(pt, bm.Start, bm.End);
-                if (d < bestD)
-                {
-                    bestD = d;
-                    bestTag = bm.PartTag;
-                }
-            }
-
-            return bestTag;
-        }
-
-        private static double PointToBoundingBoxDist(Point3 pt, List<Point3> poly)
-        {
-            double minX = double.MaxValue, maxX = double.MinValue;
-            double minY = double.MaxValue, maxY = double.MinValue;
-            double minZ = double.MaxValue, maxZ = double.MinValue;
-            for (int i = 0; i < poly.Count; i++)
-            {
-                Point3 q = poly[i];
-                if (q.X < minX) minX = q.X; if (q.X > maxX) maxX = q.X;
-                if (q.Y < minY) minY = q.Y; if (q.Y > maxY) maxY = q.Y;
-                if (q.Z < minZ) minZ = q.Z; if (q.Z > maxZ) maxZ = q.Z;
-            }
-            double dx = pt.X < minX ? minX - pt.X : (pt.X > maxX ? pt.X - maxX : 0.0);
-            double dy = pt.Y < minY ? minY - pt.Y : (pt.Y > maxY ? pt.Y - maxY : 0.0);
-            double dz = pt.Z < minZ ? minZ - pt.Z : (pt.Z > maxZ ? pt.Z - maxZ : 0.0);
-            return Math.Sqrt(dx * dx + dy * dy + dz * dz);
-        }
-
-        private static double PointToSegmentDist(Point3 p, Point3 a, Point3 b)
-        {
-            Vector3 ab = b - a;
-            double len2 = ab.X * ab.X + ab.Y * ab.Y + ab.Z * ab.Z;
-            if (len2 < 1e-6) return p.DistanceTo(a);
-            double t = ((p.X - a.X) * ab.X + (p.Y - a.Y) * ab.Y + (p.Z - a.Z) * ab.Z) / len2;
-            if (t < 0.0) t = 0.0;
-            else if (t > 1.0) t = 1.0;
-            Point3 proj = new Point3(a.X + t * ab.X, a.Y + t * ab.Y, a.Z + t * ab.Z);
-            return p.DistanceTo(proj);
-        }
-
-        public static void EmitRailingBolts(
-            StairParameters p, Point3 p1, Point3 p2, ProfileRotation rot,
-            string primaryTag, string secondaryTag, double cutLength, StairGeometryResult res)
-        {
-            if (p.RailingBoltMode == BoltCreationMode.None) return;
+            if (p.RailingBoltMode == BoltCreationMode.None || string.IsNullOrEmpty(hostTag)) return false;
             List<double> xs, ys;
             BoltGridHelper.BuildXY(p.RailingBoltDistX, p.RailingBoltDistY, p.RailingBoltDeleteList, out xs, out ys);
-            if (xs.Count == 0) return;
-
+            if (xs.Count == 0) return false;
+            double dia = p.RailingBoltDiameter > 0 ? p.RailingBoltDiameter : 12.0;
+            double hole = dia + (p.BoltTolerance >= 0 ? p.BoltTolerance : 2.0);
+            if (!Fit(xs, halfX - 1.2 * hole, 2.4 * hole) || !Fit(ys, halfY - 1.2 * hole, 2.4 * hole)) return false;
             res.Bolts.Add(new BoltSpec
             {
-                FirstPosition = p1,
-                SecondPosition = p2,
+                FirstPosition = c,
+                SecondPosition = c + x * 100.0,
                 Rotation = rot,
-                BoltSize = p.RailingBoltDiameter > 0 ? p.RailingBoltDiameter : 12.0,
+                BoltSize = dia,
                 BoltStandard = string.IsNullOrEmpty(p.BoltStandard) ? "8.8XOX" : p.BoltStandard,
                 Tolerance = p.BoltTolerance >= 0 ? p.BoltTolerance : 2.0,
                 CutLength = Math.Max(30.0, cutLength),
-                CreateBolts = (p.RailingBoltMode == BoltCreationMode.BoltsAndHoles),
-                DistX = xs,
-                DistY = ys,
-                PrimaryPartTag = primaryTag,
-                SecondaryPartTag = string.IsNullOrEmpty(secondaryTag) ? primaryTag : secondaryTag
+                CreateBolts = p.RailingBoltMode == BoltCreationMode.BoltsAndHoles,
+                DistX = xs, DistY = ys, PrimaryPartTag = plateTag, SecondaryPartTag = hostTag
             });
+            return true;
+        }
+
+        private static bool Fit(List<double> v, double room, double minPitch)
+        {
+            double max = 0;
+            foreach (double d in v) max = Math.Max(max, Math.Abs(d));
+            if (room < 0) return false;
+            if (max <= room) return true;
+            double k = room / max;
+            for (int i = 0; i < v.Count; i++) v[i] *= k;
+            var u = new List<double>(v);
+            u.Sort();
+            for (int i = 1; i < u.Count; i++) if (u[i] - u[i - 1] > 0.5 && u[i] - u[i - 1] < minPitch) return false;
+            return true;
         }
     }
 }

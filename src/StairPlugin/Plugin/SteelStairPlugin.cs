@@ -179,6 +179,7 @@ namespace StairPlugin.Plugin
             sp.RiserCount = IsDefaultValue(d.RiserCount) ? UserDefaultsStore.GetInt(def, "RiserCount", 11) : d.RiserCount;
             sp.StairWidth = IsDefaultValue(d.StairWidth) ? UserDefaultsStore.GetDouble(def, "StairWidth", 1000.0) : d.StairWidth;
             sp.Going = IsDefaultValue(d.Going) ? UserDefaultsStore.GetDouble(def, "Going", 280.0) : d.Going;
+            sp.FirstRiserExtra = IsDefaultValue(d.FirstRiserAdd) ? 0.0 : d.FirstRiserAdd; // bos = 0: eski merdivenler son girilen degeri almasin
             sp.AutoGoingFromSpan = (IsDefaultValue(d.AutoGoing) ? UserDefaultsStore.GetInt(def, "AutoGoing", 0) : d.AutoGoing) == 1;
             sp.IncludeTopTread = (IsDefaultValue(d.TopTread) ? UserDefaultsStore.GetInt(def, "TopTread", 0) : d.TopTread) == 1;
             sp.FirstFlightRisers = IsDefaultValue(d.FirstFlight) ? UserDefaultsStore.GetInt(def, "FirstFlight", 5) : d.FirstFlight;

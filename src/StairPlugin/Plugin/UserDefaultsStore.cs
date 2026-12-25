@@ -33,6 +33,7 @@ namespace StairPlugin.Plugin
                 { "RiserCount", "11" },
                 { "StairWidth", "1000" },
                 { "Going", "280" },
+                { "FirstRiserAdd", "0" },
                 { "AutoGoing", "0" },
                 { "TopTread", "0" },
                 { "FirstFlight", "5" },

@@ -33,6 +33,7 @@ namespace StairProPlugin.Plugin
                 { "RiserCount", "11" },
                 { "StairWidth", "1000" },
                 { "Going", "280" },
+                { "FirstRiserAdd", "0" },
                 { "AutoGoing", "0" },
                 { "TopTread", "0" },
                 { "FirstFlight", "5" },
@@ -246,7 +247,7 @@ namespace StairProPlugin.Plugin
                 { "RlGrabZOff", "-50" },
                 { "RlEndCaps", "0" },
                 { "RlBalPerStp", "2" },
-                { "RlPanFrmPrf", "L25*25*3" },
+                { "RlPanFrmPrf", "P25*25*2" },
                 { "RlPanThk", "12" },
                 { "RlPanMat", "GLASS" },
                 { "RlPanGap", "25" },
@@ -302,7 +303,7 @@ namespace StairProPlugin.Plugin
                 { "RlSideOff", "40" },
                 { "RlPostDrop", "150" },
                 { "RlPltThk", "10" },
-                { "RlPltW", "100" },
+                { "RlPltW", "120" },
                 { "RlPltL", "160" },
                 { "RlPltMat", "S235JR" },
                 { "RlPltCls", "3" },
@@ -312,7 +313,7 @@ namespace StairProPlugin.Plugin
                 { "RlBoltMode", "1" },
                 { "RlBoltDia", "12" },
                 { "RlBoltX", "80" },
-                { "RlBoltY", "60" },
+                { "RlBoltY", "100" },
                 { "RlBoltDel", "" }
             };
         }

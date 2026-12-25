@@ -51,7 +51,7 @@ namespace StairPlugin.UI
         // --- Sekme 1: Genel Geometri ---
         private StairImageComboBox _cmbLayout;
         private ComboBox _cmbUseCustomElev, _cmbAutoRiser, _cmbAutoGoing, _cmbTopTread, _cmbAnchorMode;
-        private TextBox _txtStartElev, _txtEndElev, _txtRiserCount, _txtStairWidth, _txtGoing,
+        private TextBox _txtStartElev, _txtEndElev, _txtRiserCount, _txtStairWidth, _txtGoing, _txtFirstRiserAdd,
                         _txtFirstFlight, _txtLandingLength, _txtFlightGap;
 
         // --- Sekme 2: Limon Kirisleri ---
@@ -113,7 +113,7 @@ namespace StairPlugin.UI
 
         // --- Tekla Modify filtre onay kutulari (StairPluginData ile birebir 151 == 151 eslesme) ---
         private CheckBox _chkLayout, _chkUseCustomElev, _chkStartElev, _chkEndElev, _chkAutoRiser, _chkRiserCount,
-                         _chkStairWidth, _chkGoing, _chkAutoGoing, _chkTopTread, _chkFirstFlight, _chkLandingLength, _chkFlightGap, _chkAnchorMode;
+                         _chkStairWidth, _chkGoing, _chkFirstRiserAdd, _chkAutoGoing, _chkTopTread, _chkFirstFlight, _chkLandingLength, _chkFlightGap, _chkAnchorMode;
         private CheckBox _chkStringer, _chkStrJoint, _chkSupportType, _chkStringerProfile, _chkStringerMaterial, _chkStringerRot, _chkStringerClass, _chkStringerName,
                          _chkPedestalProfile, _chkPedestalMaterial, _chkPedestalRot, _chkPedestalClass, _chkPedestalName,
                          _chkStrPartPre, _chkStrPartNo, _chkPedPartPre, _chkPedPartNo, _chkStrAsmPre, _chkStrAsmNo,
@@ -683,6 +683,12 @@ namespace StairPlugin.UI
             _lblSummaryLine2 = new Label { Location = new Point(12, 54), Size = new Size(428, 24), Font = new Font("Segoe UI", 8.8f, FontStyle.Bold), ForeColor = Color.FromArgb(11, 114, 133) };
             grpSum.Controls.Add(_lblSummaryLine1);
             grpSum.Controls.Add(_lblSummaryLine2);
+
+            GroupBox grpFirst = AddLocalizedGroup(_tabGeo, "GrpFirstRiser", 496, 426, 452, 94);
+            AddRowText(_tabGeo, grpFirst, ref _txtFirstRiserAdd, ref _chkFirstRiserAdd, "FirstRiserAdd", "FirstRiserAdd", "Distance", 20, "0", 80);
+            _txtFirstRiserAdd.TextChanged += delegate { if (!_loading) UpdateRiserHint(); };
+            Label lblFirst = AddLocalizedLabel(grpFirst, "FirstRiserHint", 12, 48, 430, 42, new Font("Segoe UI", 8.0f));
+            lblFirst.ForeColor = SystemColors.GrayText;
         }
 
         // ============================================================
@@ -1285,7 +1291,7 @@ namespace StairPlugin.UI
                 MessageBox.Show(T("RecNeedZ"), T("RecTitle"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
-            int rec = RiserCalculator.RecommendRiserCount(z2 - z1);
+            int rec = RiserCalculator.RecommendRiserCount(z2 - z1 - FirstRiserAddValue());
             _loading = true;
             try
             {
@@ -1558,6 +1564,12 @@ namespace StairPlugin.UI
             SetEnabled("TLPltNo", topPlateOn);
         }
 
+        private double FirstRiserAddValue()
+        {
+            double v;
+            return _txtFirstRiserAdd != null && TryParseDouble(_txtFirstRiserAdd.Text, out v) ? v : 0.0;
+        }
+
         private void UpdateRiserHint()
         {
             if (_lblRiserHint == null) return;
@@ -1566,8 +1578,8 @@ namespace StairPlugin.UI
             if (TryGetEffectiveElevations(out z1, out z2) && z2 > z1)
             {
                 double rise = z2 - z1;
-                int rec = RiserCalculator.RecommendRiserCount(rise);
-                double hRec = rise / rec;
+                int rec = RiserCalculator.RecommendRiserCount(rise - FirstRiserAddValue());
+                double hRec = (rise - FirstRiserAddValue()) / rec;
                 _lblRiserHint.Text = string.Format(CultureInfo.InvariantCulture, T("HintRecFmt"), rec, hRec);
                 if (autoRiser && !_loading)
                 {
@@ -1581,7 +1593,7 @@ namespace StairPlugin.UI
                 if (!autoRiser && TryParseInt(_txtRiserCount.Text, out nParsed) && nParsed >= 2)
                     nUsed = nParsed;
 
-                double hUsed = rise / nUsed;
+                double hUsed = (rise - FirstRiserAddValue()) / nUsed;
                 double going;
                 if (!TryParseDouble(_txtGoing.Text, out going) || going <= 1.0) going = 280.0;
                 double angleDeg = Math.Atan2(hUsed, going) * 180.0 / Math.PI;
@@ -1589,6 +1601,8 @@ namespace StairPlugin.UI
 
                 if (_lblSummaryLine1 != null)
                     _lblSummaryLine1.Text = string.Format(CultureInfo.InvariantCulture, T("SumLine1Fmt"), rise, nUsed, hUsed, angleDeg);
+                if (_lblSummaryLine1 != null && Math.Abs(FirstRiserAddValue()) > 0.05)
+                    _lblSummaryLine1.Text += string.Format(CultureInfo.InvariantCulture, T("SumFirstFmt"), hUsed + FirstRiserAddValue());
                 if (_lblSummaryLine2 != null)
                 {
                     bool ok = blondel >= 600.0 && blondel <= 640.0;
@@ -1774,6 +1788,7 @@ namespace StairPlugin.UI
                 if (cb != null && cb.SelectedIndex >= 0) map[kv.Key] = cb.SelectedIndex.ToString(CultureInfo.InvariantCulture);
             }
             map["UiLanguage"] = _lang;
+            map.Remove("FirstRiserAdd"); // ise ozel: baska merdivene tasinmasin
             UserDefaultsStore.Save(map);
             if (alsoSaveTeklaStandard)
             {

@@ -40,6 +40,7 @@
 - **Limon Kiriş Sistemleri:** Monocoque (tek orta omurga), Dualcoque (çift yan profil), düz sac ve testere dişli sac limon; gönyeli (*cranked miter*) veya alın (*butt*) birleşim seçenekleri.
 - **Basamak ve Atölye Kontrolü:** Takviye lamalı (dikey, yatay, radyal) çerçeveli basamak veya U-büküm sac basamak, Z yönünde tolerans ve her basamağın ayrı imalat/montaj (*assembly*) olarak oluşturulması.
 - **Uç Detayları, Kolonlar, Plakalar ve Bulonlar:** Alt/üst uç bağlantıları, ara sahanlık/üst uç/her ikisi için destek kolonları, `BoltXYList` bulon grupları (seçili delik iptali dahil) ve atölye/şantiye kaynakları.
+- **İlk Rıht (Şap Payı):** Şap dökülmeden kurulan merdivenlerde ilk rıht şap kalınlığı kadar yüksek olur, diğer rıhtlar eşit kalır.
 - **Parametrik Korkuluk (`SteelStairPro` V2):** Küpeşte, dikme yerleşimi, bağlantı stilleri (üstten kaynak, taban plakalı, yan plakalı, köşebentli, standoff, basamak yanından) ve dolgu tipleri (ara kayıt, dikey çubuk, panel).
 
 ---

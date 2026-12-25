@@ -44,6 +44,10 @@ namespace StairCore.Output
         /// <summary>True ise kose 45° gonye (Miter) kesimli; TeklaModelBuilder yan kirisleri ic yuze kisaltmaz, tam boyda Fitting atar.</summary>
         public bool IsMitered;
 
+        /// <summary>0'dan buyukse kesitin CheckDir yonundeki olcusu; Tekla'da farkli cikarsa parca kendi ekseninde 90 derece dondurulur.</summary>
+        public double CheckExtent;
+        public Vector3 CheckDir = new Vector3(0, 0, 0);
+
         public PlaneSpec StartFitting;
         public PlaneSpec EndFitting;
         public PlaneSpec StartCutPlane;
@@ -129,6 +133,7 @@ namespace StairCore.Output
         public double TotalRise;
         public int RiserCount;
         public double RiserHeight;
+        public double FirstRiserHeight;
         public double ActualGoing;
         public double TotalRun;
         public double SlopeAngleDeg;

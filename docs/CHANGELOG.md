@@ -2,6 +2,24 @@
 
 All notable changes to **TeklaSteelStair** will be documented in this file.
 
+## [1.1.0] - 2026-12-25
+
+### Added
+- **First riser (screed allowance), both plugins:** when the stair is erected before the screed is poured, enter its thickness on the Geometry tab. The lower point is the existing slab, stringers, base plates and columns stand on it, the first riser is higher by that amount and the remaining rise is divided equally. 0 (default) changes nothing.
+- **Side-Mounted (Welded, No Plate)** railing mount. "Automatic" uses it on box stringers, where bolts cannot be tightened.
+- A notice when a railing post has nothing behind it to connect to.
+
+### Changed
+- **SteelStairPro railing geometry rewritten. Existing railings change when the stair is modified; check them before issuing drawings.**
+  - Every post foot is placed against the part that really carries it (stringer, tread or landing edge). Side plates touch both the stringer and the post, base plates lie on the tread, and wider gaps are bridged with plates.
+  - Handrail, mid rails, balusters, panels and post heights share one height calculation. Rails are cut between posts and mitred at turns.
+  - Posts no longer stand at corners, across the flight/landing joint or in the next tread; posts on treads stand at mid-tread.
+  - U stairs: with a narrow well the inner railing moves onto the treads, with a wide well the landing edge is guarded.
+  - Bolts are created only where the plate and the part behind it can take them, with an edge distance of at least 1.2 hole diameters. Box sections are welded.
+  - On plate stringers with winders the railing is side-mounted; the flat top of the outer plate would cut through a sloping rail.
+  - Flat bar and rectangular sections are measured after creation and turned if their wide face points the wrong way.
+- New stairs start with a 120 mm wide railing plate, 100 mm vertical bolt spacing and P25*25*2 panel frames. The five railing presets were corrected.
+
 ## [1.0.2] - 2026-12-25
 
 ### Fixed

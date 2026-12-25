@@ -90,8 +90,8 @@ namespace StairCore.Engines
                                 double zSpineTop = s * xm - fh;
                                 bool onFlat = zFlat < zSpineTop - 0.5; // sase burada sahanlik altinda yatay gidiyor
                                 if (onFlat) zSpineTop = zFlat;
-                                bool clampFloor = fl.IsBottomFlight && (zSpineTop < 0.0);
-                                double zBot = clampFloor ? 0.0 : zSpineTop;
+                                bool clampFloor = fl.IsBottomFlight && (zSpineTop < fl.FloorZ);
+                                double zBot = clampFloor ? fl.FloorZ : zSpineTop;
                                 if (zTreadBot - zBot < 2.0) continue;
 
                                 Vector3 slopeVec = new Vector3(fl.DirX.X * cosA, fl.DirX.Y * cosA, sinA);
@@ -142,7 +142,7 @@ namespace StairCore.Engines
                 StringerBottomConnType botConn = GetEffectiveBottomConn(p);
                 bool wantBotBp = WantStringerBasePlate(p, botConn);
                 bool wantBotAngle = WantStringerBottomAngle(p, botConn);
-                double zFloorCut = wantBotBp ? p.BasePlateThickness : 0.0;
+                double bpCut = wantBotBp ? p.BasePlateThickness : 0.0;
                 int strBpIdx = 0;
 
                 foreach (FlightSegment fl in plan.Flights)
@@ -173,7 +173,7 @@ namespace StairCore.Engines
                         double floorMidX, topEndX, topEndZCenter, topSeatZ;
                         bool emitFloorBp;
                         var pts = BuildSidePlateContour(
-                            fl, plan, p, ySide, plateDepth, topProj, waist, sawtooth, zFloorCut,
+                            fl, plan, p, ySide, plateDepth, topProj, waist, sawtooth, fl.FloorZ + bpCut,
                             miterStart, miterEnd, out floorMidX, out emitFloorBp,
                             out topEndX, out topEndZCenter, out topSeatZ);
 
@@ -198,7 +198,7 @@ namespace StairCore.Engines
 
                         if (fl.IsBottomFlight)
                         {
-                            double zFloorRef = zFloorCut + p.PlateStartZOffset;
+                            double zFloorRef = fl.FloorZ + bpCut + p.PlateStartZOffset;
                             Point3 bpCenter = fl.ToWorld(floorMidX, ySide, zFloorRef);
                             if (wantBotBp && emitFloorBp)
                             {
@@ -258,8 +258,7 @@ namespace StairCore.Engines
             if (p.LayoutType == StairLayoutType.Straight)
             {
                 FlightSegment fl = plan.Flights[0];
-                double xBase = fh / s;
-                nodes.Add(new RailNode(fl.ToWorld(xBase, yOff, 0.0), isFloor: true));
+                nodes.Add(FloorNode(fl, yOff, fh, s));
                 AppendTopEndOrLanding(nodes, fl, plan.TopLanding, yOff, fh, fhTopLand, s);
                 return nodes;
             }
@@ -271,12 +270,12 @@ namespace StairCore.Engines
                 FlightSegment fl2 = plan.Flights[1];
                 LandingSegment land = plan.Landing;
 
-                nodes.Add(new RailNode(fl1.ToWorld(fh / s, yOff, 0.0), isFloor: true));
+                nodes.Add(FloorNode(fl1, yOff, fh, s));
 
                 double zLandStr = Math.Min(land.Elevation - fh, land.Elevation - fhMidLand);
-                double x1 = (zLandStr + fh) / s;
+                double x1 = (zLandStr - fl1.Origin.Z + fh) / s;
                 double x2 = land.MaxX + (zLandStr - (fl2.Origin.Z - fh)) / s;
-                if (x1 >= fh / s + MinSlopedRun && x1 <= x2 - 5.0 && x2 <= land.MaxX + 1.0)
+                if (x1 >= (fh + fl1.FloorZ) / s + MinSlopedRun && x1 <= x2 - 5.0 && x2 <= land.MaxX + 1.0)
                 {
                     AddNodeIfDistinct(nodes, new RailNode(new Point3(x1, yOff, zLandStr)));
                     AddNodeIfDistinct(nodes, new RailNode(new Point3(x2, yOff, zLandStr)));
@@ -300,7 +299,7 @@ namespace StairCore.Engines
                 LandingSegment land = plan.Landing;
                 int turnSign = land.TurnSign;
 
-                nodes.Add(new RailNode(fl1.ToWorld(fh / s, yOff, 0.0), isFloor: true));
+                nodes.Add(FloorNode(fl1, yOff, fh, s));
 
                 // 1. kol hatti ile 2. kol hattinin tam kesisim kosesi (kelepce yok)
                 double xCorner = fl2.Origin.X - turnSign * yOff;
@@ -309,8 +308,8 @@ namespace StairCore.Engines
                 // Iki Dualcoque ray icin ortak tek sahanlik alt kotu
                 double zLandStr = Math.Min(land.Elevation - fh, land.Elevation - fhMidLand);
 
-                double x1 = (zLandStr + fh) / s;
-                if (x1 >= fh / s + MinSlopedRun && x1 <= xCorner - 5.0)
+                double x1 = (zLandStr - fl1.Origin.Z + fh) / s;
+                if (x1 >= (fh + fl1.FloorZ) / s + MinSlopedRun && x1 <= xCorner - 5.0)
                     AddNodeIfDistinct(nodes, new RailNode(new Point3(x1, yOff, zLandStr)));
                 else
                     AddNodeIfDistinct(nodes, new RailNode(fl1.ToWorld(fl1.RunLength, yOff, s * fl1.RunLength - fh)));
@@ -336,7 +335,7 @@ namespace StairCore.Engines
                 LandingSegment land = plan.Landing;
                 int turnSign = land.TurnSign;
 
-                nodes.Add(new RailNode(fl1.ToWorld(fh / s, yOff, 0.0), isFloor: true));
+                nodes.Add(FloorNode(fl1, yOff, fh, s));
 
                 double y1 = yOff;
                 double y2 = fl2.Origin.Y - yOff;
@@ -358,8 +357,8 @@ namespace StairCore.Engines
                 }
 
                 double zLandStr = Math.Min(land.Elevation - fh, land.Elevation - fhMidLand);
-                double x1 = (zLandStr + fh) / s;
-                if (x1 >= fh / s + MinSlopedRun && x1 <= xTurn - 5.0)
+                double x1 = (zLandStr - fl1.Origin.Z + fh) / s;
+                if (x1 >= (fh + fl1.FloorZ) / s + MinSlopedRun && x1 <= xTurn - 5.0)
                     AddNodeIfDistinct(nodes, new RailNode(new Point3(x1, y1, zLandStr)));
                 else
                     AddNodeIfDistinct(nodes, new RailNode(fl1.ToWorld(fl1.RunLength, y1, s * fl1.RunLength - fh)));
@@ -392,7 +391,7 @@ namespace StairCore.Engines
                 }
 
                 double xBox0 = fl1 != null ? fl1.RunLength : 0.0;
-                double z1 = (fl1 != null ? s * fl1.RunLength : 0.0) - fh;
+                double z1 = plan.RiserInfo.FirstRiserExtra + (fl1 != null ? s * fl1.RunLength : 0.0) - fh;
                 double z2 = (fl2 != null ? fl2.Origin.Z : plan.Winders[plan.Winders.Count - 1].TopZ) - fh;
                 double xCorner = xBox0 + W / 2.0 - turnSign * yOff;
                 double yCorner = yOff;
@@ -401,8 +400,7 @@ namespace StairCore.Engines
 
                 if (fl1 != null && fl1.TreadCount > 0)
                 {
-                    double xBase = fh / s;
-                    nodes.Add(new RailNode(fl1.ToWorld(xBase, yOff, 0.0), isFloor: true));
+                    nodes.Add(FloorNode(fl1, yOff, fh, s));
                     AddNodeIfDistinct(nodes, new RailNode(new Point3(xBox0, yCorner, z1)));
                 }
                 else
@@ -432,6 +430,27 @@ namespace StairCore.Engines
 
         private const double MinSlopedRun = 50.0;
 
+        /// <summary>Sasenin ust cizgisinin mevcut dosemeyi kestigi nokta.</summary>
+        private static RailNode FloorNode(FlightSegment fl, double yOff, double fh, double s)
+        {
+            return new RailNode(fl.ToWorld((fh + fl.FloorZ) / s, yOff, fl.FloorZ), isFloor: true);
+        }
+
+        /// <summary>Ilk riht yukseltilince yan sacin alti dosemeye degmez ya da ucta incecik degerse sac dusey ayakla indirilir.</summary>
+        private static bool NeedsFoot(double zBot0, double zFloor, double s)
+        {
+            return zBot0 + s * 120.0 > zFloor;
+        }
+
+        private static void AddPlateFoot(List<Point3> pts, FlightSegment fl, double ySide, double x0, double zFloor, Func<double, double> zBot, out double midX)
+        {
+            double w = Math.Min(150.0, fl.RunLength * 0.4);
+            pts.Add(fl.ToWorld(x0, ySide, zFloor));
+            pts.Add(fl.ToWorld(x0 + w, ySide, zFloor));
+            pts.Add(fl.ToWorld(x0 + w, ySide, Math.Max(zFloor + 1.0, zBot(x0 + w))));
+            midX = x0 + w / 2.0;
+        }
+
         /// <summary>
         /// Kolun sonundaki sahanlik altinda sasenin yatay gittigi ust kot (kol yerel Z). Sahanlik cercevesi basamaktan
         /// derinse yatay kisim kol bitmeden baslar; o bolgedeki ayaklar bu kota inmelidir. Yatay kisim yoksa sonsuz.
@@ -443,7 +462,7 @@ namespace StairCore.Engines
             double z = land.Elevation - Math.Max(fh, fl.IsTopFlight ? fhTopLand : fhMidLand) - fl.Origin.Z;
             double s = fl.RiserHeight / fl.Going;
             double xKnee = (z + fh) / s;
-            return xKnee < (fl.IsBottomFlight ? fh / s : 0.0) + MinSlopedRun ? double.MaxValue : z;
+            return xKnee < (fl.IsBottomFlight ? (fh + fl.FloorZ) / s : 0.0) + MinSlopedRun ? double.MaxValue : z;
         }
 
         private static void AppendTopEndOrLanding(
@@ -467,7 +486,7 @@ namespace StairCore.Engines
                 xKnee = topFl.RunLength + topLen - 10.0;
                 zTopUnder = topFl.Origin.Z + s * xKnee - fh;
             }
-            else if (xKnee < (topFl.IsBottomFlight ? fh / s : 0.0) + MinSlopedRun)
+            else if (xKnee < (topFl.IsBottomFlight ? (fh + topFl.FloorZ) / s : 0.0) + MinSlopedRun)
             {
                 xKnee = topFl.RunLength;
                 zTopUnder = Math.Min(zTopUnder, topFl.Origin.Z + s * topFl.RunLength - fh);
@@ -1157,8 +1176,8 @@ namespace StairCore.Engines
 
             double zBotFrontRaw = Math.Min(s * xFrontIn - fh, zFlat);
             double zBotBackRaw = Math.Min(s * xBackIn - fh, zFlat);
-            double zBotFront = (fl.IsBottomFlight && zBotFrontRaw < 0.0) ? 0.0 : zBotFrontRaw;
-            double zBotBack = (fl.IsBottomFlight && zBotBackRaw < 0.0) ? 0.0 : zBotBackRaw;
+            double zBotFront = (fl.IsBottomFlight && zBotFrontRaw < fl.FloorZ) ? fl.FloorZ : zBotFrontRaw;
+            double zBotBack = (fl.IsBottomFlight && zBotBackRaw < fl.FloorZ) ? fl.FloorZ : zBotBackRaw;
 
             if (zUnderTread - zBotFront < 1.0) return;
 
@@ -1173,15 +1192,15 @@ namespace StairCore.Engines
             var detailed = new List<ContourPointSpec>();
             detailed.Add(new ContourPointSpec(fl.ToWorld(xFrontIn, yOff, zBotFront), 0.0));
 
-            if (fl.IsBottomFlight && zBotFrontRaw < 0.0 && zBotBackRaw > 0.0)
+            if (fl.IsBottomFlight && zBotFrontRaw < fl.FloorZ && zBotBackRaw > fl.FloorZ)
             {
-                double xFloor = fh / s;
+                double xFloor = (fh + fl.FloorZ) / s;
                 if (xFloor > xFrontIn + 1.0 && xFloor < xBackIn - 1.0)
-                    detailed.Add(new ContourPointSpec(fl.ToWorld(xFloor, yOff, 0.0), 0.0));
+                    detailed.Add(new ContourPointSpec(fl.ToWorld(xFloor, yOff, fl.FloorZ), 0.0));
             }
 
             double xKnee = (zFlat + fh) / s;
-            if (xKnee > xFrontIn + 1.0 && xKnee < xBackIn - 1.0 && zFlat > 0.0)
+            if (xKnee > xFrontIn + 1.0 && xKnee < xBackIn - 1.0 && zFlat > fl.FloorZ)
                 detailed.Add(new ContourPointSpec(fl.ToWorld(xKnee, yOff, zFlat), 0.0));
 
             if (backVertH > 2.0)
@@ -1274,8 +1293,11 @@ namespace StairCore.Engines
                     double xExt = Math.Min(x0 - ext, run - 5.0);
                     double zBotAtExt = zBotFn(xExt);
                     double zBase = (zBotAtExt < zFloorRef) ? zFloorRef : zBotAtExt;
-                    pts.Add(fl.ToWorld(xExt, ySide, zBase));
-                    if (zBotAtExt < zFloorRef && zBotRun > zFloorRef + 1.0)
+                    bool foot = fl.FloorZ < -0.5 && NeedsFoot(zBot0, zFloorRef, s);
+                    if (foot) AddPlateFoot(pts, fl, ySide, xExt, zFloorRef, x => zBotFn(Math.Max(x, x0)), out floorMidX);
+                    else pts.Add(fl.ToWorld(xExt, ySide, zBase));
+                    if (foot) { }
+                    else if (zBotAtExt < zFloorRef && zBotRun > zFloorRef + 1.0)
                     {
                         double xFl = x0 + (zFloorRef - zBot0) / s;
                         if (xFl > xExt + 1.0 && xFl < run - 1.0)
@@ -1328,7 +1350,12 @@ namespace StairCore.Engines
                 }
                 else if (stStyle == PlateStartEndStyle.BevelToeCut)
                 {
-                    if (zBot0 < zFloorRef)
+                    if (fl.FloorZ < -0.5 && NeedsFoot(zBot0, zFloorRef, s))
+                    {
+                        AddPlateFoot(pts, fl, ySide, x0, zFloorRef, zBotFn, out floorMidX);
+                        emitFloorBp = true;
+                    }
+                    else if (zBot0 < zFloorRef)
                     {
                         double xFl = x0 + (zFloorRef - zBot0) / s;
                         pts.Add(fl.ToWorld(x0, ySide, zFloorRef));
@@ -1357,7 +1384,12 @@ namespace StairCore.Engines
                     double lugW = Math.Min(120.0, run * 0.25);
                     if (Math.Abs(drop) < 0.5)
                     {
-                        if (zBot0 < zFloorRef)
+                        if (fl.FloorZ < -0.5 && NeedsFoot(zBot0, zFloorRef, s))
+                        {
+                            AddPlateFoot(pts, fl, ySide, x0, zFloorRef, zBotFn, out floorMidX);
+                            emitFloorBp = true;
+                        }
+                        else if (zBot0 < zFloorRef)
                         {
                             double xFl = x0 + (zFloorRef - zBot0) / s;
                             pts.Add(fl.ToWorld(x0, ySide, zFloorRef));
@@ -1396,7 +1428,12 @@ namespace StairCore.Engines
                 else
                 {
                     // FloorCutPlumb (Varsayilan: Z = zFloorRef yatay zemin kesimi + x0 dikey on kesim)
-                    if (zBot0 < zFloorRef)
+                    if (fl.FloorZ < -0.5 && NeedsFoot(zBot0, zFloorRef, s))
+                    {
+                        AddPlateFoot(pts, fl, ySide, x0, zFloorRef, zBotFn, out floorMidX);
+                        emitFloorBp = true;
+                    }
+                    else if (zBot0 < zFloorRef)
                     {
                         double xFl = x0 + (zFloorRef - zBot0) / s;
                         pts.Add(fl.ToWorld(x0, ySide, zFloorRef));

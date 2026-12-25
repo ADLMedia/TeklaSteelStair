@@ -141,7 +141,8 @@ namespace StairCore.Engines
                                 Class = covCls,
                                 DepthPosition = BeamDepth.Behind,
                                 AssemblyGroup = groupId,
-                                IsGroupMainPart = false
+                                IsGroupMainPart = false,
+                                PartTag = "CVR_" + groupId
                             });
                         }
                     }
@@ -225,7 +226,8 @@ namespace StairCore.Engines
                             Class = covCls,
                             DepthPosition = BeamDepth.Behind,
                             AssemblyGroup = groupId,
-                            IsGroupMainPart = false
+                            IsGroupMainPart = false,
+                                PartTag = "CVR_" + groupId
                         });
                     }
                 }

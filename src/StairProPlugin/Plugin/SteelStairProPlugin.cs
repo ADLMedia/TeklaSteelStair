@@ -179,6 +179,7 @@ namespace StairProPlugin.Plugin
             sp.RiserCount = IsDefaultValue(d.RiserCount) ? UserDefaultsStore.GetInt(def, "RiserCount", 11) : d.RiserCount;
             sp.StairWidth = IsDefaultValue(d.StairWidth) ? UserDefaultsStore.GetDouble(def, "StairWidth", 1000.0) : d.StairWidth;
             sp.Going = IsDefaultValue(d.Going) ? UserDefaultsStore.GetDouble(def, "Going", 280.0) : d.Going;
+            sp.FirstRiserExtra = IsDefaultValue(d.FirstRiserAdd) ? 0.0 : d.FirstRiserAdd; // bos = 0: eski merdivenler son girilen degeri almasin
             sp.AutoGoingFromSpan = (IsDefaultValue(d.AutoGoing) ? UserDefaultsStore.GetInt(def, "AutoGoing", 0) : d.AutoGoing) == 1;
             sp.IncludeTopTread = (IsDefaultValue(d.TopTread) ? UserDefaultsStore.GetInt(def, "TopTread", 0) : d.TopTread) == 1;
             sp.FirstFlightRisers = IsDefaultValue(d.FirstFlight) ? UserDefaultsStore.GetInt(def, "FirstFlight", 5) : d.FirstFlight;
@@ -409,7 +410,7 @@ namespace StairProPlugin.Plugin
             sp.RailingGrabRailZOffset = IsDefaultValue(d.RlGrabZOff) ? UserDefaultsStore.GetDouble(def, "RlGrabZOff", -50.0) : d.RlGrabZOff;
             sp.RailingEndCapsEnabled = (IsDefaultValue(d.RlEndCaps) ? UserDefaultsStore.GetInt(def, "RlEndCaps", 0) : d.RlEndCaps) == 1;
             sp.RailingBalustersPerStep = IsDefaultValue(d.RlBalPerStp) ? UserDefaultsStore.GetInt(def, "RlBalPerStp", 2) : d.RlBalPerStp;
-            sp.RailingPanelFrameProfile = IsDefaultValue(d.RlPanFrmPrf) ? UserDefaultsStore.GetString(def, "RlPanFrmPrf", "L25*25*3") : d.RlPanFrmPrf;
+            sp.RailingPanelFrameProfile = IsDefaultValue(d.RlPanFrmPrf) ? UserDefaultsStore.GetString(def, "RlPanFrmPrf", "P25*25*2") : d.RlPanFrmPrf;
             sp.RailingPanelThickness = IsDefaultValue(d.RlPanThk) ? UserDefaultsStore.GetDouble(def, "RlPanThk", 12.0) : d.RlPanThk;
             sp.RailingPanelMaterial = IsDefaultValue(d.RlPanMat) ? UserDefaultsStore.GetString(def, "RlPanMat", "GLASS") : d.RlPanMat;
             sp.RailingPanelGap = IsDefaultValue(d.RlPanGap) ? UserDefaultsStore.GetDouble(def, "RlPanGap", 25.0) : d.RlPanGap;
@@ -471,7 +472,7 @@ namespace StairProPlugin.Plugin
             sp.RailingSideOffset = IsDefaultValue(d.RlSideOff) ? UserDefaultsStore.GetDouble(def, "RlSideOff", 40.0) : d.RlSideOff;
             sp.RailingPostDrop = IsDefaultValue(d.RlPostDrop) ? UserDefaultsStore.GetDouble(def, "RlPostDrop", 150.0) : d.RlPostDrop;
             sp.RailingMountPlateThickness = IsDefaultValue(d.RlPltThk) ? UserDefaultsStore.GetDouble(def, "RlPltThk", 10.0) : d.RlPltThk;
-            sp.RailingMountPlateWidth = IsDefaultValue(d.RlPltW) ? UserDefaultsStore.GetDouble(def, "RlPltW", 100.0) : d.RlPltW;
+            sp.RailingMountPlateWidth = IsDefaultValue(d.RlPltW) ? UserDefaultsStore.GetDouble(def, "RlPltW", 120.0) : d.RlPltW;
             sp.RailingMountPlateLength = IsDefaultValue(d.RlPltL) ? UserDefaultsStore.GetDouble(def, "RlPltL", 160.0) : d.RlPltL;
             sp.RailingMountPlateMaterial = IsDefaultValue(d.RlPltMat) ? UserDefaultsStore.GetString(def, "RlPltMat", "S235JR") : d.RlPltMat;
             sp.RailingMountPlateClass = IsDefaultValue(d.RlPltCls) ? UserDefaultsStore.GetString(def, "RlPltCls", "3") : d.RlPltCls;
@@ -482,7 +483,7 @@ namespace StairProPlugin.Plugin
             sp.RailingBoltMode = (BoltCreationMode)(IsDefaultValue(d.RlBoltMode) ? UserDefaultsStore.GetInt(def, "RlBoltMode", 1) : d.RlBoltMode);
             sp.RailingBoltDiameter = IsDefaultValue(d.RlBoltDia) ? UserDefaultsStore.GetDouble(def, "RlBoltDia", 12.0) : d.RlBoltDia;
             sp.RailingBoltDistX = IsDefaultValue(d.RlBoltX) ? UserDefaultsStore.GetString(def, "RlBoltX", "80") : d.RlBoltX;
-            sp.RailingBoltDistY = IsDefaultValue(d.RlBoltY) ? UserDefaultsStore.GetString(def, "RlBoltY", "60") : d.RlBoltY;
+            sp.RailingBoltDistY = IsDefaultValue(d.RlBoltY) ? UserDefaultsStore.GetString(def, "RlBoltY", "100") : d.RlBoltY;
             sp.RailingBoltDeleteList = IsDefaultValue(d.RlBoltDel) ? UserDefaultsStore.GetString(def, "RlBoltDel", "") : (d.RlBoltDel ?? "");
 
             sp.PickedVerticalRise = p2.Z - p1.Z;

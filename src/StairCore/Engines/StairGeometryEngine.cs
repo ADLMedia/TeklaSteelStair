@@ -23,7 +23,7 @@ namespace StairCore.Engines
             res.Warnings.AddRange(r.Warnings);
             if (p.LayoutType != StairLayoutType.Straight)
             {
-                int first = plan.Landing != null ? plan.Flights[0].RiserCount : (int)System.Math.Round(plan.Winders[0].TopZ / r.RiserHeight);
+                int first = plan.Landing != null ? plan.Flights[0].RiserCount : (int)System.Math.Round((plan.Winders[0].TopZ - r.FirstRiserExtra) / r.RiserHeight);
                 if (first != p.FirstFlightRisers)
                     res.Warnings.Add("İlk koldaki rıht adedi " + p.FirstFlightRisers + " olamadı, " + first + " kullanıldı.");
             }
@@ -31,6 +31,7 @@ namespace StairCore.Engines
             res.TotalRise = r.TotalRise;
             res.RiserCount = r.RiserCount;
             res.RiserHeight = r.RiserHeight;
+            res.FirstRiserHeight = r.FirstRiserHeight;
             res.ActualGoing = r.ActualGoing;
             res.TotalRun = r.TotalRun;
             res.SlopeAngleDeg = r.SlopeAngleDeg;

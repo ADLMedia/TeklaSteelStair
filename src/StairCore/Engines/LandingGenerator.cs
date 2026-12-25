@@ -176,6 +176,8 @@ namespace StairCore.Engines
                     new Vector3(1, 0, 0), new Vector3(0, 1, 0));
             }
 
+            bFront.PartTag = "LND_F_" + groupId; bBack.PartTag = "LND_B_" + groupId;
+            bLeft.PartTag = "LND_L_" + groupId; bRight.PartTag = "LND_R_" + groupId;
             res.Beams.Add(bFront);
             res.Beams.Add(bBack);
             res.Beams.Add(bLeft);
@@ -247,7 +249,8 @@ namespace StairCore.Engines
                         Class = plCls,
                         DepthPosition = BeamDepth.Behind,
                         AssemblyGroup = groupId,
-                        IsGroupMainPart = false
+                        IsGroupMainPart = false,
+                        PartTag = "CVR_" + groupId
                     });
                 }
             }

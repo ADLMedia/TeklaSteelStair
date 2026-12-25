@@ -34,80 +34,101 @@ namespace StairCore.Engines
 
             if (leftCfg == RailingSideConfig.None && rightCfg == RailingSideConfig.None) return;
 
-            RailingMountType flightMount = RailingHelpers.ResolveFlightMount(p);
-            RailingMountType landMount = RailingHelpers.ResolveLandingMount(p, flightMount);
-            double flightH = p.RailingFlightHeight > 100.0 ? p.RailingFlightHeight : 950.0;
-            double landH = p.RailingLandingHeight > 100.0 ? p.RailingLandingHeight : 1100.0;
-
-            if (leftCfg != RailingSideConfig.None)
-                BuildSide(p, plan, +1, leftCfg, flightMount, landMount, flightH, landH, "L", false, res);
-            if (rightCfg != RailingSideConfig.None)
-                BuildSide(p, plan, -1, rightCfg, flightMount, landMount, flightH, landH, "R", false, res);
+            var hosts = MountHosts.Collect(res);
+            if (leftCfg != RailingSideConfig.None) BuildSide(p, plan, +1, leftCfg, "L", false, hosts, res);
+            if (rightCfg != RailingSideConfig.None) BuildSide(p, plan, -1, rightCfg, "R", false, hosts, res);
 
             // Ust sahanlikta her iki taraf istendiyse, eksik kalan karsi sahanlik kenarini da uret
             if (plan.TopLanding != null && p.RailingTopLandingSides == 2)
             {
-                if (leftCfg == RailingSideConfig.None)
-                    BuildSide(p, plan, +1, RailingSideConfig.FullGuardrail, flightMount, landMount, flightH, landH, "L", true, res);
-                if (rightCfg == RailingSideConfig.None)
-                    BuildSide(p, plan, -1, RailingSideConfig.FullGuardrail, flightMount, landMount, flightH, landH, "R", true, res);
+                if (leftCfg == RailingSideConfig.None) BuildSide(p, plan, +1, RailingSideConfig.FullGuardrail, "L", true, hosts, res);
+                if (rightCfg == RailingSideConfig.None) BuildSide(p, plan, -1, RailingSideConfig.FullGuardrail, "R", true, hosts, res);
             }
         }
 
-        private static void BuildSide(
-            StairParameters p, StairLayoutPlan plan, int sideSign, RailingSideConfig sideCfg,
-            RailingMountType flightMount, RailingMountType landMount,
-            double flightH, double landH, string sideKey, bool topLandingOnly, StairGeometryResult res)
+        private static void Warn(StairGeometryResult res, string s) { if (!res.Warnings.Contains(s)) res.Warnings.Add(s); }
+
+        private static void BuildSide(StairParameters p, StairLayoutPlan plan, int side, RailingSideConfig cfg, string key, bool topOnly, List<HostFace> hosts, StairGeometryResult res)
         {
-            double latDist = (sideCfg == RailingSideConfig.WallHandrailOnly)
-                ? (p.StairWidth / 2.0)
-                : RailingHelpers.GetLateralOffsetFromCenter(p, flightMount);
-
-            // 180° U-merdivende dar ic kova boslugunda ic korkuluklarin cakismasini onle
-            if (!topLandingOnly && plan.Landing != null && plan.Landing.Is180 && sideSign == plan.Landing.TurnSign)
+            bool wall = cfg == RailingSideConfig.WallHandrailOnly;
+            RailRunContext probe = CreateContext(p, plan, res, key);
+            bool hollow;
+            double face = RailingHelpers.StringerFace(p, plan, hosts, side, out hollow);
+            RailingMountType flight = RailingHelpers.ResolveFlightMount(p, face, hollow);
+            if (p.RailingInfill == RailingInfillType.StepMountedBalusters && RailingHelpers.IsSideMount(flight) && !wall)
             {
-                double maxInnerLat = p.StairWidth / 2.0 + Math.Max(0.0, p.FlightGap / 2.0 - 25.0);
-                if (latDist > maxInnerLat) latDist = Math.Max(p.StairWidth / 2.0 - 30.0, maxInnerLat);
+                if (p.RailingMountType != RailingMountType.AutoByStringer) Warn(res, "Basamağa dikilen parmaklıkta dikmeler de basamağın üstüne oturur; yandan bağlantı kullanılmadı.");
+                flight = RailingMountType.TopWelded;
+            }
+            // Donerin dis limonunun ustu duz gider, korkuluk ise egimli: ust kenara oturan kayit saca carpar
+            if (!wall && plan.Winders.Count > 0 && p.StringerType == StringerType.PlateStraight && !RailingHelpers.IsSideMount(flight) && p.RailingInfill != RailingInfillType.StepMountedBalusters)
+            {
+                if (p.RailingMountType != RailingMountType.AutoByStringer) Warn(res, "Döner basamaklı düz sac limonda korkuluk sacın üstüne oturmaz; dikmeler yandan plakayla bağlandı.");
+                flight = RailingMountType.SideBoltedPlate;
+            }
+            double halfW = p.StairWidth / 2.0;
+            double lat = wall ? halfW : Lateral(p, probe, flight, face);
+
+            // Dar kovada iki ic korkuluk yan yana sigmiyorsa dikmeler basamagin ustune alinir
+            if (!wall && !topOnly && plan.Landing != null && plan.Landing.Is180 && side == plan.Landing.TurnSign)
+            {
+                double free = p.StairWidth + Math.Max(0.0, p.FlightGap) - 2.0 * lat - Math.Max(probe.TopRailW, probe.PostLat);
+                if (free < 40.0)
+                {
+                    if (RailingHelpers.IsSideMount(flight)) flight = RailingMountType.TopWelded;
+                    lat = Math.Max(10.0, halfW - Math.Max(p.RailingSideOffset, probe.PostLat / 2.0 + 5.0));
+                    Warn(res, "Kova boşluğu iki korkuluk için dar; iç korkuluk dikmeleri basamağın üstüne alındı.");
+                }
             }
 
-            List<RailNode> chain = RailingPathBuilder.BuildSidePathChain(p, plan, sideSign, latDist, flightH, landH, topLandingOnly);
-            int cut = chain.FindIndex(n => n.BreakAfter);
-            if (cut >= 0)
+            RailingMountType land = RailingHelpers.ResolveLandingMount(p, flight);
+            if (RailingHelpers.IsSideMount(land) != RailingHelpers.IsSideMount(flight))
             {
-                EmitRun(p, plan, sideSign, sideCfg, flightMount, landMount, flightH, landH, sideKey, chain.GetRange(0, cut + 1), res);
-                EmitRun(p, plan, sideSign, sideCfg, flightMount, landMount, flightH, landH, sideKey + "2", chain.GetRange(cut + 1, chain.Count - cut - 1), res);
+                if (!wall) Warn(res, "Sahanlık dikme bağlantısı kol bağlantısıyla aynı hatta kalamıyor; kol bağlantısı kullanıldı.");
+                land = flight;
             }
-            else
-                EmitRun(p, plan, sideSign, sideCfg, flightMount, landMount, flightH, landH, sideKey, chain, res);
+
+            List<RailPath> paths = RailPathBuilder.Build(p, plan, side, lat, topOnly);
+            for (int i = 0; i < paths.Count; i++)
+            {
+                RailRunContext ctx = CreateContext(p, plan, res, i == 0 ? key : key + (i + 1));
+                ctx.Path = paths[i];
+                ctx.Hosts = hosts;
+                ctx.Lateral = lat;
+                ctx.FlightMount = flight;
+                ctx.LandingMount = land;
+                ctx.Path.JumpInset = Math.Max(probe.PostRun, RailingHelpers.IsSideMount(flight) ? p.RailingMountPlateWidth : p.RailingMountPlateLength) / 2.0 + 15.0;
+                ctx.TopLine = ctx.Path.Line(ctx.FlightHeight - ctx.TopRailH / 2.0, ctx.LandingHeight - ctx.TopRailH / 2.0);
+                ctx.Posts = RailingPostPlanner.Plan(ctx, wall);
+                if (wall) { RailingRailBuilder.EmitWallHandrailOnly(ctx); continue; }
+                RailingMountBuilder.Emit(ctx);
+                RailingRailBuilder.EmitTopHandrail(ctx);
+                RailingRailBuilder.EmitBottomAndMidRails(ctx);
+                RailingRailBuilder.EmitOffsetGrabRail(ctx);
+                RailingInfillBuilder.Emit(ctx);
+            }
         }
 
-        private static void EmitRun(
-            StairParameters p, StairLayoutPlan plan, int sideSign, RailingSideConfig sideCfg,
-            RailingMountType flightMount, RailingMountType landMount,
-            double flightH, double landH, string sideKey, List<RailNode> chain, StairGeometryResult res)
+        /// <summary>Kol ekseninden korkuluk eksenine: dikme, arkasindaki plakaya/yuze tam deger.</summary>
+        private static double Lateral(StairParameters p, RailRunContext c, RailingMountType mount, double stringerFace)
         {
-            if (chain.Count < 2) return;
-
-            RailRunContext ctx = CreateContext(p, plan, res, sideSign, sideKey, flightMount, landMount, flightH, landH);
-            List<PostPlacement> posts = RailingPostPlanner.PlanPosts(p, plan, chain);
-
-            if (sideCfg == RailingSideConfig.WallHandrailOnly)
+            double halfW = p.StairWidth / 2.0, half = c.PostLat / 2.0, thk = RailingMountBuilder.PlateThk(p);
+            if (!RailingHelpers.IsSideMount(mount))
             {
-                RailingRailBuilder.EmitWallHandrailOnly(ctx, chain, posts);
-                return;
+                if (p.StringerType == StringerType.PlateStraight) return halfW + Math.Max(1.0, p.PlateThickness) / 2.0;
+                double need = mount == RailingMountType.TopBasePlate ? Math.Max(half, p.RailingMountPlateWidth / 2.0) : half;
+                return Math.Max(10.0, halfW - Math.Min(Math.Max(need, p.RailingSideOffset), halfW * 0.45));
             }
-
-            RailingMountBuilder.EmitStanchionsAndMounts(ctx, posts);
-            RailingRailBuilder.EmitTopHandrail(ctx, chain);
-            RailingRailBuilder.EmitBottomAndMidRails(ctx, chain, posts);
-            RailingRailBuilder.EmitOffsetGrabRail(ctx, chain, posts);
-            RailingInfillBuilder.EmitInfillAndKickplate(ctx, chain, posts);
+            double face = mount == RailingMountType.TreadSideMounted ? halfW : Math.Max(halfW, stringerFace);
+            if (mount == RailingMountType.TreadSideMounted && (p.StringerType == StringerType.PlateStraight || p.StringerType == StringerType.PlateSawtooth)) face = Math.Max(halfW, stringerFace);
+            if (mount == RailingMountType.SideWelded || mount == RailingMountType.TreadSideMounted) return face + half;
+            if (mount == RailingMountType.SideBoltedPlate) return face + thk + half;
+            return face + Math.Max(thk + half + 15.0, p.RailingSideOffset);
         }
 
         private static RailRunContext CreateContext(
             StairParameters p, StairLayoutPlan plan, StairGeometryResult res,
-            int sideSign, string sideKey, RailingMountType flightMount, RailingMountType landMount,
-            double flightH, double landH)
+            string sideKey)
         {
             string asmGroup, parentGroup, asmPre;
             bool asSubAsm;
@@ -143,9 +164,18 @@ namespace StairCore.Engines
             string balProf = string.IsNullOrEmpty(p.RailingBalusterProfile) ? "P20*20*2" : p.RailingBalusterProfile;
 
             double topH, topW, midH, midW, postH, postW;
-            ProfileDimensionParser.Parse(topProf, out topH, out topW);
-            ProfileDimensionParser.Parse(midProf, out midH, out midW);
-            ProfileDimensionParser.Parse(postProf, out postH, out postW);
+            RailingHelpers.VerticalAndSide(topProf, p.RailingTopRotation, out topH, out topW);
+            RailingHelpers.VerticalAndSide(midProf, p.RailingMidRotation, out midH, out midW);
+            // Dikme: Top/Below donusunde profil yuksekligi merdivenin enine (guclu yon), Front/Back'te boyuna bakar
+            RailingHelpers.VerticalAndSide(postProf, p.RailingPostRotation, out postH, out postW);
+            double takeLat = postH, takeRun = postW;
+            if (p.RailingPostStyle == RailingPostStyle.TwinFlatBar)
+            {
+                double g = Math.Max(4.0, p.RailingTwinGap);
+                if (postW < postH) takeRun = g + 2.0 * postW; else takeLat = g + 2.0 * postH;
+            }
+            double flightH = p.RailingFlightHeight > 100.0 ? p.RailingFlightHeight : 950.0;
+            double landH = p.RailingTransitionMode == RailingTransitionMode.UniformHeight ? flightH : (p.RailingLandingHeight > 100.0 ? p.RailingLandingHeight : 1100.0);
 
             string topMat = string.IsNullOrEmpty(p.RailingTopMaterial) ? "S235JR" : p.RailingTopMaterial;
             string topCls = string.IsNullOrEmpty(p.RailingTopClass) ? "7" : p.RailingTopClass;
@@ -155,10 +185,7 @@ namespace StairCore.Engines
                 Params = p,
                 Plan = plan,
                 Result = res,
-                SideSign = sideSign,
                 SideKey = sideKey,
-                FlightMount = flightMount,
-                LandingMount = landMount,
                 FlightHeight = flightH,
                 LandingHeight = landH,
                 AsmGroup = asmGroup,
@@ -171,8 +198,10 @@ namespace StairCore.Engines
                 TopRailW = topW,
                 MidRailH = midH,
                 MidRailW = midW,
-                PostH = postH,
-                PostW = postW,
+                LeafLat = postH,
+                LeafRun = postW,
+                PostLat = takeLat,
+                PostRun = takeRun,
                 TopProf = topProf,
                 TopMat = topMat,
                 TopCls = topCls,
