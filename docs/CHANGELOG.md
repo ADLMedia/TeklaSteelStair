@@ -2,6 +2,11 @@
 
 All notable changes to **TeklaSteelStair** will be documented in this file.
 
+## [1.2.1] - 2026-12-26
+
+### Fixed
+- Applying a railing preset switched both sides on. It now keeps the chosen side, so a one-sided railing stays one-sided.
+
 ## [1.2.0] - 2026-12-26
 
 ### Added

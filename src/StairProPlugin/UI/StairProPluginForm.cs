@@ -1451,6 +1451,12 @@ namespace StairProPlugin.UI
                 }
             }
             finally { _loading = false; }
+            // Sablon taraf secimine karismaz; iki taraf da kapaliysa gorunsun diye ikisi de acilir
+            if (_cmbRlLeftMode.SelectedIndex <= 0 && _cmbRlRightMode.SelectedIndex <= 0)
+            {
+                _cmbRlLeftMode.SelectedIndex = 1;
+                _cmbRlRightMode.SelectedIndex = 1;
+            }
             UpdateFieldStates();
         }
 
