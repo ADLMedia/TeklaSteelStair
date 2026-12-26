@@ -46,7 +46,7 @@ namespace StairCore.Engines.Railing
             Point3 q = ctx.Path.At(s, 0, 0);
             double h, w;
             ProfileDimensionParser.Parse(ctx.BalProf, out h, out w);
-            bool alongY = Math.Abs(ctx.Path.DirAt(s).Y) > 0.5, turned = ((int)ctx.Params.RailingBalusterRotation & 1) == 1;
+            bool alongY = Math.Abs(ctx.Path.DirAt(s).Y) > (ctx.Standalone ? Math.Abs(ctx.Path.DirAt(s).X) : 0.5), turned = ((int)ctx.Params.RailingBalusterRotation & 1) == 1;
             ctx.Result.Beams.Add(new BeamSpec
             {
                 Start = new Point3(q.X, q.Y, z0 - 20.0), End = new Point3(q.X, q.Y, z1 + 20.0),
@@ -54,7 +54,7 @@ namespace StairCore.Engines.Railing
                 AssemblyPrefix = ctx.AsmPrefix, AssemblyStartNumber = ctx.AsmStart, Class = ctx.BalCls,
                 PlanePosition = BeamPlane.Middle, DepthPosition = BeamDepth.Middle,
                 Rotation = (ProfileRotation)(((int)ctx.Params.RailingBalusterRotation + (alongY ? 0 : 1)) % 4),
-                CheckDir = ctx.Path.DirAt(s), CheckExtent = turned ? h : w,
+                CheckDir = ctx.Path.DirAt(s), CheckExtent = turned ? h : w, RotationOffset = RailingHelpers.Skew(ctx.Path.DirAt(s)),
                 Role = BeamRole.RailingBaluster, StartFitting = Cut(ctx, s, z0, m0), EndFitting = Cut(ctx, s, z1, m1), AssemblyGroup = ctx.AsmGroup
             });
         }
@@ -115,23 +115,49 @@ namespace StairCore.Engines.Railing
                     break;
                 }
             for (int i = 0; i < ctx.Posts.Count - 1; i++)
-                if (r.IsGuarded(ctx.Posts[i].S, ctx.Posts[i + 1].S) && r.SpanAt(0.5 * (ctx.Posts[i].S + ctx.Posts[i + 1].S)).IsLanding)
-                    foreach (double s in Spread(ctx, i, w)) if (r.SpanAt(s).IsLanding) spots.Add(s);
+                if (r.IsGuarded(ctx.Posts[i].S, ctx.Posts[i + 1].S) && (ctx.Standalone || r.SpanAt(0.5 * (ctx.Posts[i].S + ctx.Posts[i + 1].S)).IsLanding))
+                    foreach (double s in Spread(ctx, i, w))
+                    {
+                        RailSpan sp = r.SpanAt(s);
+                        if (!ctx.Standalone && !sp.IsLanding) continue;
+                        // Ust kolun ilk basamak burnu sahanligin ustune tasar; parmaklik onun onunde kalir
+                        spots.Add(sp != r.Spans[r.Spans.Count - 1] && sp.IsLanding ? Math.Min(s, sp.S1 - Math.Max(0.0, p.TreadNosing) - w / 2.0 - 2.0) : s);
+                    }
 
             double min = (ctx.PostRun + w) / 2.0 + 5.0;
             foreach (double s0 in spots)
             {
                 double s = s0;
-                foreach (PostPlacement pp in ctx.Posts) if (Math.Abs(pp.S - s) < min) { s = pp.S + (s >= pp.S ? min : -min); break; }
+                foreach (PostPlacement pp in ctx.Posts)
+                {
+                    if (Math.Abs(pp.S - s) >= min) continue;
+                    // Dikmeye denk gelen parmaklik yana kayar; o yanda baska basamak varsa obur yana, orada da varsa konmaz
+                    double near = pp.S + (s >= pp.S ? min : -min), far = pp.S + (s >= pp.S ? -min : min);
+                    s = onEdge || SameFloor(ctx, pitch, s0, near, w) ? near : (SameFloor(ctx, pitch, s0, far, w) ? far : double.NaN);
+                    break;
+                }
+                if (double.IsNaN(s)) continue;
                 double m0 = 0, z0;
                 if (onEdge) { m0 = RailPath.SlopeAt(pitch, s); z0 = RailPath.ZAt(pitch, s) + RailingHelpers.PlateLift(p, m0); }
                 else
                 {
                     string c;
                     z0 = RailingMountBuilder.SurfaceZ(ctx, new PostPlacement { S = s, P = r.At(s, 0, RailPath.ZAt(pitch, s)), Run = r.DirAt(s) }, out c);
+                    if (ctx.Standalone) m0 = RailPath.SlopeAt(pitch, s);
                 }
                 Bar(ctx, s, z0, m0, TopUnder(ctx, s), RailPath.SlopeAt(ctx.TopLine, s));
             }
+        }
+
+        private static bool SameFloor(RailRunContext ctx, List<SZ> pitch, double from, double to, double w)
+        {
+            if (ctx.Standalone) return true;
+            RailPath r = ctx.Path;
+            double[] z = new double[3];
+            double[] at = { from, to - w / 2.0 - 2.0, to + w / 2.0 + 2.0 };
+            string c;
+            for (int i = 0; i < 3; i++) z[i] = RailingMountBuilder.SurfaceZ(ctx, new PostPlacement { S = at[i], P = r.At(at[i], 0, RailPath.ZAt(pitch, at[i])), Run = r.DirAt(at[i]) }, out c);
+            return Math.Abs(z[0] - z[1]) < 1.0 && Math.Abs(z[0] - z[2]) < 1.0;
         }
 
         private static void Panels(RailRunContext ctx)
@@ -146,8 +172,8 @@ namespace StairCore.Engines.Railing
             double fh, fw;
             ProfileDimensionParser.Parse(frame, out fh, out fw);
             bool rail = RailingRailBuilder.HasBottomRail(p);
-            double lf = rail ? RailingRailBuilder.BottomAxis(ctx, false) + ctx.MidRailH / 2.0 + gap : Math.Max(80.0, RailingRailBuilder.Clear(ctx, false) + gap);
-            double ll = rail ? RailingRailBuilder.BottomAxis(ctx, true) + ctx.MidRailH / 2.0 + gap : Math.Max(80.0, RailingRailBuilder.Clear(ctx, true) + gap);
+            double lf = rail ? RailingRailBuilder.BottomAxis(ctx, false) + ctx.MidRailH / 2.0 + gap : Math.Max(80.0 + ctx.Floor, RailingRailBuilder.Clear(ctx, false) + gap);
+            double ll = rail ? RailingRailBuilder.BottomAxis(ctx, true) + ctx.MidRailH / 2.0 + gap : Math.Max(80.0 + ctx.Floor, RailingRailBuilder.Clear(ctx, true) + gap);
             List<SZ> bot = ctx.Path.Line(lf, ll);
             double slope = ctx.Plan.RiserInfo.RiserHeight / Math.Max(1.0, ctx.Plan.RiserInfo.ActualGoing);
             double under = ctx.TopRailH / 2.0 * Math.Sqrt(1.0 + slope * slope) + gap;
@@ -229,9 +255,9 @@ namespace StairCore.Engines.Railing
             double g = Math.Max(0.0, p.RailingKickplateGap), h = p.RailingKickplateHeight, thk = p.RailingKickplateThickness;
             double lat = -(ctx.PostLat + thk) / 2.0;
             double slope = ctx.Plan.RiserInfo.RiserHeight / Math.Max(1.0, ctx.Plan.RiserInfo.ActualGoing);
-            List<SZ> line = r.Line(RailingHelpers.PlateLift(p, slope) + g, RailingHelpers.PlateLift(p, 0) + g);
+            List<SZ> line = r.Line(RailingHelpers.PlateLift(p, slope) + g + ctx.Floor, RailingHelpers.PlateLift(p, 0) + g + ctx.Floor);
 
-            var cuts = new List<double> { r.A - ctx.PostRun / 2.0, r.B + ctx.PostRun / 2.0 };
+            var cuts = new List<double> { r.A - ctx.EndOver, r.B + ctx.EndOver };
             foreach (SZ q in line) cuts.Add(q.S);
             for (int i = 1; i < r.VS.Count - 1; i++) cuts.Add(r.VS[i]);
             foreach (RailSpan sp in r.Spans) { cuts.Add(sp.S0); cuts.Add(sp.S1); }
@@ -253,7 +279,7 @@ namespace StairCore.Engines.Railing
             }
         }
 
-        private static double cutsMin(RailPath r, RailRunContext ctx) { return r.A - ctx.PostRun / 2.0; }
-        private static double cutsMax(RailPath r, RailRunContext ctx) { return r.B + ctx.PostRun / 2.0; }
+        private static double cutsMin(RailPath r, RailRunContext ctx) { return r.A - ctx.EndOver; }
+        private static double cutsMax(RailPath r, RailRunContext ctx) { return r.B + ctx.EndOver; }
     }
 }

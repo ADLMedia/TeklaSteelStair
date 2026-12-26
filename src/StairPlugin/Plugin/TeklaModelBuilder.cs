@@ -35,6 +35,20 @@ namespace StairPlugin.Plugin
         /// <summary>Son calistirmada eklenemeyen parcalarin profil/malzeme listesi.</summary>
         public static string FailedProfiles { get { return string.Join(", ", new List<string>(_failed).ToArray()); } }
         private static readonly HashSet<string> _failed = new HashSet<string>();
+        private static int _boltsFailed, _cutsFailed, _weldsFailed;
+        private static readonly HashSet<string> _otherStandards = new HashSet<string>();
+
+        /// <summary>Son calistirmada modele islenemeyenler; sessiz kalirsa eksik delik/kesim ancak imalatta fark edilir.</summary>
+        public static List<string> TakeIssues(int inserted, int total)
+        {
+            var list = new List<string>();
+            if (inserted < total) list.Add((total - inserted) + " parça oluşturulamadı; profil/malzeme kataloğunu kontrol edin: " + FailedProfiles);
+            if (_cutsFailed > 0) list.Add(_cutsFailed + " uç kesimi uygulanamadı; bu parçaların boyunu ve uç açısını modelde kontrol edin.");
+            if (_boltsFailed > 0) list.Add(_boltsFailed + " cıvata/delik grubu oluşturulamadı; cıvata kataloğunu kontrol edin.");
+            if (_otherStandards.Count > 0) list.Add("İstenen cıvata standardı katalogda yok; şununla kuruldu: " + string.Join(", ", new List<string>(_otherStandards).ToArray()));
+            if (_weldsFailed > 0) list.Add(_weldsFailed + " kaynak oluşturulamadı; montajları modelde kontrol edin.");
+            return list;
+        }
 
         private static T Track<T>(T part, bool ok) where T : Part
         {
@@ -51,6 +65,8 @@ namespace StairPlugin.Plugin
             _partToGroup = new Dictionary<int, string>();
             _allParts = new List<Part>();
             _failed.Clear();
+            _otherStandards.Clear();
+            _boltsFailed = _cutsFailed = _weldsFailed = 0;
             total = result.Beams.Count + result.Plates.Count + result.PolyBeams.Count;
             int inserted = 0;
             weldsCreated = 0;
@@ -348,7 +364,7 @@ namespace StairPlugin.Plugin
                         if (taggedParts.TryGetValue(bs.SecondaryPartTag, out secFound) && secFound != null)
                             secondary = secFound;
                     }
-                    InsertBoltGroup(bs, primary, secondary);
+                    if (!InsertBoltGroup(bs, primary, secondary)) _boltsFailed++;
                 }
             }
 
@@ -366,6 +382,7 @@ namespace StairPlugin.Plugin
                 {
                     if (CreateShopWeld(main, sec, connectAssemblies: false))
                         weldsCreated++;
+                    else _weldsFailed++;
                 }
             }
 
@@ -382,6 +399,7 @@ namespace StairPlugin.Plugin
                 {
                     if (CreateShopWeld(parentMain, childMain, connectAssemblies: true))
                         weldsCreated++;
+                    else _weldsFailed++;
                 }
             }
 
@@ -395,6 +413,7 @@ namespace StairPlugin.Plugin
                 {
                     if (CreateSiteWeld(parentMain, childMain))
                         weldsCreated++;
+                    else _weldsFailed++;
                 }
             }
 
@@ -881,7 +900,11 @@ namespace StairPlugin.Plugin
                         bg.AddBoltDistX(bs.DistX[i]);
                         bg.AddBoltDistY(bs.DistY[i]);
                     }
-                    if (bg.Insert()) return true;
+                    if (bg.Insert())
+                    {
+                        if (std != standards[0]) _otherStandards.Add(std);
+                        return true;
+                    }
                 }
                 catch { }
             }
@@ -931,7 +954,7 @@ namespace StairPlugin.Plugin
                     AxisY = new Vector(ps.AxisY.X, ps.AxisY.Y, ps.AxisY.Z)
                 }
             };
-            fit.Insert();
+            if (!fit.Insert()) _cutsFailed++;
         }
 
         private static void ApplyCut(Beam beam, PlaneSpec ps)
@@ -947,7 +970,7 @@ namespace StairPlugin.Plugin
                     AxisY = new Vector(ps.AxisY.X, ps.AxisY.Y, ps.AxisY.Z)
                 }
             };
-            cut.Insert();
+            if (!cut.Insert()) _cutsFailed++;
         }
     }
 }

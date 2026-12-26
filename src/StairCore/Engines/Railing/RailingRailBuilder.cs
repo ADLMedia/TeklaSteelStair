@@ -28,7 +28,7 @@ namespace StairCore.Engines.Railing
             StairParameters p = ctx.Params;
             double z = RailingHelpers.PlateLift(p, landing ? 0.0 : ctx.Plan.RiserInfo.RiserHeight / Math.Max(1.0, ctx.Plan.RiserInfo.ActualGoing));
             bool kick = p.RailingKickplateMode == RailingKickplateMode.AllFlightsAndLandings || (landing && p.RailingKickplateMode == RailingKickplateMode.LandingsOnly);
-            return z + (kick ? KickTop(p) : 0.0);
+            return z + ctx.Floor + (kick ? KickTop(p) : 0.0);
         }
 
         /// <summary>Alt kayit ekseni.</summary>
@@ -36,7 +36,7 @@ namespace StairCore.Engines.Railing
         {
             StairParameters p = ctx.Params;
             double c = Math.Max(20.0, p.RailingBottomRailEnabled ? p.RailingBottomRailClearance : 80.0);
-            return Math.Max(c, Clear(ctx, landing) + 10.0) + ctx.MidRailH / 2.0;
+            return Math.Max(c + ctx.Floor, Clear(ctx, landing) + 10.0) + ctx.MidRailH / 2.0;
         }
 
         public static List<SZ> BottomLine(RailRunContext ctx) { return ctx.Path.Line(BottomAxis(ctx, false), BottomAxis(ctx, true)); }
@@ -51,7 +51,7 @@ namespace StairCore.Engines.Railing
             if (manual.Count > 0)
             {
                 manual.Sort();
-                foreach (double h in manual) if (h >= 10.0) lines.Add(ctx.Path.Line(h, h));
+                foreach (double h in manual) if (h >= 10.0) lines.Add(ctx.Path.Line(h + ctx.Floor, h + ctx.Floor));
                 return lines;
             }
             int n = Math.Max(0, Math.Min(8, p.RailingMidRailCount));
@@ -83,7 +83,7 @@ namespace StairCore.Engines.Railing
             bool sCut = p.RailingStartEndStyle == RailingEndStyle.StraightCut, eCut = p.RailingTopEndStyle == RailingEndStyle.StraightCut;
             bool butt = p.RailingRailMountStyle == RailingRailMountStyle.ButtBetweenPosts && ctx.Posts.Count > 1;
 
-            List<Point3> pts = r.Polyline(ctx.TopLine, sCut && !butt ? r.A - half : r.A, eCut && !butt ? r.B + half : r.B, 0, 0);
+            List<Point3> pts = r.Polyline(ctx.TopLine, sCut && !butt ? r.A - ctx.EndOver : r.A, eCut && !butt ? r.B + ctx.EndOver : r.B, 0, 0);
             var first = new List<Point3>(); var last = new List<Point3>();
             double foot = ctx.FlightMount == RailingMountType.TopWelded || ctx.FlightMount == RailingMountType.TopBasePlate ? 100.0 : 60.0;
             Ends(p, pts, half, r.OutAt(r.A), r.OutAt(r.B), ZFloor(ctx, r.A) + foot, ZFloor(ctx, r.B) + foot, 100.0, first, last);
@@ -171,7 +171,7 @@ namespace StairCore.Engines.Railing
                 if (!through) { Between(ctx, line, ctx.Posts[i].S + half, ctx.Posts[i + 1].S - half, 0, Mid(ctx), role); continue; }
                 int j = i;
                 while (j + 1 < n - 1 && BayOpen(ctx, j + 1, line)) j++;
-                Chain(ctx, ctx.Path.Polyline(line, ctx.Posts[i].S - half, ctx.Posts[j + 1].S + half, shift, 0), Mid(ctx), role, null, null);
+                Chain(ctx, ctx.Path.Polyline(line, i == 0 ? ctx.Posts[i].S - ctx.EndOver : ctx.Posts[i].S - half, j + 1 == n - 1 ? ctx.Posts[j + 1].S + ctx.EndOver : ctx.Posts[j + 1].S + half, shift, 0), Mid(ctx), role, null, null);
                 i = j;
             }
         }
@@ -203,9 +203,10 @@ namespace StairCore.Engines.Railing
             double off = Math.Max(ctx.PostLat / 2.0 + w / 2.0 + 15.0, p.RailingGrabRailOffset);
             double dz = p.RailingGrabRailZOffset - h / 2.0;
             List<SZ> line = ctx.Path.Line(ctx.FlightHeight + dz, ctx.LandingHeight + dz);
-            Chain(ctx, ctx.Path.Polyline(line, ctx.Path.A - ctx.PostRun / 2.0, ctx.Path.B + ctx.PostRun / 2.0, -off, 0), g, BeamRole.RailingGrabRail, null, null);
-            foreach (PostPlacement pp in ctx.Posts)
+            Chain(ctx, ctx.Path.Polyline(line, ctx.Path.A - ctx.EndOver, ctx.Path.B + ctx.EndOver, -off, 0), g, BeamRole.RailingGrabRail, null, null);
+            for (int i = 0; i < ctx.Posts.Count - (ctx.Closed ? 1 : 0); i++)
             {
+                PostPlacement pp = ctx.Posts[i];
                 double z = RailPath.ZAt(line, pp.S);
                 if (z > pp.RailZ) continue;
                 Rod(ctx, new Point3(pp.P.X, pp.P.Y, z) + pp.Out * (-ctx.PostLat / 2.0), new Point3(pp.P.X, pp.P.Y, z) + pp.Out * (-(off - w / 2.0)), "KP_DIRSEK");
@@ -224,7 +225,7 @@ namespace StairCore.Engines.Railing
             Chain(ctx, first, Top(ctx), BeamRole.RailingHandrail, null, null);
             if (p.RailingStartEndStyle == RailingEndStyle.WallReturn) WallFlange(ctx, first[0], ctx.Path.OutAt(ctx.Path.A), "START");
             if (p.RailingTopEndStyle == RailingEndStyle.WallReturn) WallFlange(ctx, first[first.Count - 1], ctx.Path.OutAt(ctx.Path.B), "END");
-            for (int i = 0; i < ctx.Posts.Count; i++)
+            for (int i = 0; i < ctx.Posts.Count - (ctx.Closed ? 1 : 0); i++)
             {
                 PostPlacement s = ctx.Posts[i];
                 var wall = new Point3(s.P.X, s.P.Y, s.RailZ);

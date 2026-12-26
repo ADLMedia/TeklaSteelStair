@@ -28,6 +28,9 @@ namespace StairCore.Engines.Railing
         public List<HostFace> Hosts;
         public double Lateral;         // kol ekseninden korkuluk eksenine
         public List<SZ> TopLine;       // ust kupeste ekseni
+        public bool Standalone;        // merdivensiz korkuluk: altinda model parcasi yok, doseme kenari secilen hattir
+        public bool Closed;            // hat basladigi dikmede biter
+        public double Floor;           // ayak kotu ile bitmis doseme arasindaki kaplama
         public string SideKey;
         public double PostLat;         // dikmenin (cift lamada takimin) enine olcusu
         public double PostRun;         // hat yonundeki olcusu
@@ -36,6 +39,8 @@ namespace StairCore.Engines.Railing
         public RailingMountType LandingMount;
         public double FlightHeight;
         public double LandingHeight;
+        /// <summary>Kesintisiz kayitlarin uc dikmeden disari tasmasi; kapali hatta iki uc ayni dikmede bulusur.</summary>
+        public double EndOver { get { return Closed ? 0.0 : PostRun / 2.0; } }
         public string AsmGroup;
         public string ParentGroup;
         public bool AsSubAsm;
@@ -68,6 +73,14 @@ namespace StairCore.Engines.Railing
             bool turned = rot == ProfileRotation.Front || rot == ProfileRotation.Back;
             vertical = turned ? w : h;
             side = turned ? h : w;
+        }
+
+        /// <summary>Yatay yonun en yakin eksenden sapmasi (derece, -45..45); eksene paralelde tam 0.</summary>
+        public static double Skew(Vector3 d)
+        {
+            double a = Math.Atan2(d.Y, d.X) * 180.0 / Math.PI;
+            a -= 90.0 * Math.Round(a / 90.0);
+            return Math.Abs(a) < 0.01 ? 0.0 : a;
         }
 
         public static bool IsRound(string profile)

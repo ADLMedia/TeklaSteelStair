@@ -21,7 +21,7 @@ namespace StairProPlugin.UI
     /// </summary>
     public class StairProPluginForm : PluginFormBase
     {
-        private class FieldBinding
+        protected class FieldBinding
         {
             public TabPage Tab;
             public Control Input;
@@ -30,10 +30,11 @@ namespace StairProPlugin.UI
             public Label Label;
         }
 
-        private readonly Dictionary<string, FieldBinding> _fields = new Dictionary<string, FieldBinding>(StringComparer.OrdinalIgnoreCase);
+        protected readonly Dictionary<string, FieldBinding> _fields = new Dictionary<string, FieldBinding>(StringComparer.OrdinalIgnoreCase);
         private readonly List<KeyValuePair<Control, string>> _i18nControls = new List<KeyValuePair<Control, string>>();
-        private readonly TabControl _tabs = new TabControl();
-        private TabPage _tabGeo, _tabStr, _tabEndsCols, _tabPlatesBolts, _tabTrd, _tabMidLand, _tabTopLand, _tabRailing, _tabRailPosts, _tabRailInfill;
+        protected readonly TabControl _tabs = new TabControl();
+        private TabPage _tabGeo, _tabStr, _tabEndsCols, _tabPlatesBolts, _tabTrd, _tabMidLand, _tabTopLand;
+        protected TabPage _tabRailing, _tabRailPosts, _tabRailInfill;
         private readonly PictureBox _picGeo = new PictureBox();
         private readonly PictureBox _picStr = new PictureBox();
         private readonly PictureBox _picEndsCols = new PictureBox();
@@ -41,19 +42,19 @@ namespace StairProPlugin.UI
         private readonly PictureBox _picTrd = new PictureBox();
         private readonly PictureBox _picMidLand = new PictureBox();
         private readonly PictureBox _picTopLand = new PictureBox();
-        private readonly PictureBox _picRailing = new PictureBox();
+        protected readonly PictureBox _picRailing = new PictureBox();
         private readonly PictureBox _picRailPosts = new PictureBox();
         private readonly PictureBox _picRailInfill = new PictureBox();
-        private ComboBox _cmbRlPreset;
+        protected ComboBox _cmbRlPreset;
         private Button _btnApplyRlPreset;
         private Label _lblRiserHint, _lblLang, _lblSummaryLine1, _lblSummaryLine2;
         private Button _btnApplyRecRiser;
         private ComboBox _cmbLang; // Yerel kullanici tercihi (Tekla attribute'u degil)
         private OkApplyModifyGetOnOffCancel _buttons;
         private SaveLoad _saveLoad;
-        private bool _loading;
+        protected bool _loading;
         private bool _shownHandled;
-        private string _lang = "en";
+        protected string _lang = "en";
 
         // --- Sekme 1: Genel Geometri ---
         private StairImageComboBox _cmbLayout;
@@ -118,28 +119,26 @@ namespace StairProPlugin.UI
         private TextBox _txtTLndPartPre, _txtTLndPartNo, _txtTLStfPre, _txtTLStfNo, _txtTLndAsmPre, _txtTLndAsmNo;
         private TextBox _txtTLPltMat, _txtTLPltCls, _txtTLPltName, _txtTLPltPre, _txtTLPltNo;
 
+        // Korkuluk alanlari protected: SteelRailingForm turer, Tekla alan taramasi yalniz private olmayan devralinmis alanlari gorur
         // --- Sekme 8-10: Korkuluk V2.0 Profesyonel (SteelStairPro) ---
-        private ComboBox _cmbRlLeftMode, _cmbRlRightMode, _cmbRlTransMode, _cmbRailLandBack, _cmbRailTopSides,
-                         _cmbRailCorner, _cmbRailStartEnd, _cmbRailTopEnd, _cmbRailAsmMode, _cmbRlEndCaps;
-        private TextBox _txtRailFlightH, _txtRailLandH, _txtRlStartOff, _txtRlEndOff, _txtRailBendR, _txtRailEndExt;
+        private ComboBox _cmbRlLeftMode, _cmbRlRightMode, _cmbRailLandBack, _cmbRailTopSides, _cmbRailAsmMode;
+        protected ComboBox _cmbRlTransMode, _cmbRailCorner, _cmbRailStartEnd, _cmbRailTopEnd, _cmbRlEndCaps;
+        protected TextBox _txtRailFlightH, _txtRailLandH, _txtRlStartOff, _txtRlEndOff, _txtRailBendR, _txtRailEndExt;
 
-        private StairImageComboBox _cmbRlMountType;
-        private ComboBox _cmbRlPostStyle, _cmbRlSpcMode, _cmbRlPostRot, _cmbRlLandMount, _cmbRlBpCover, _cmbRlBoltMode;
-        private TextBox _txtRlPostProf, _txtRlPostMat, _txtRlPostCls, _txtRlPostName, _txtRlPostPre, _txtRlPostNo,
-                        _txtRlTwinGap, _txtRailPostSpc, _txtRlFixCnt, _txtRlEveryNTrd, _txtRlSpcList,
-                        _txtRlSideOff, _txtRlPostDrop, _txtRlPltThk, _txtRlPltW, _txtRlPltL,
-                        _txtRlPltMat, _txtRlPltCls, _txtRlPltName, _txtRlPltPre, _txtRlPltNo,
-                        _txtRlBoltDia, _txtRlBoltX, _txtRlBoltY, _txtRlBoltDel;
+        protected StairImageComboBox _cmbRlMountType;
+        private ComboBox _cmbRlLandMount;
+        protected ComboBox _cmbRlPostStyle, _cmbRlSpcMode, _cmbRlPostRot, _cmbRlBpCover, _cmbRlBoltMode;
+        private TextBox _txtRlEveryNTrd;
+        protected TextBox _txtRlPostProf, _txtRlPostMat, _txtRlPostCls, _txtRlPostName, _txtRlPostPre, _txtRlPostNo, _txtRlTwinGap, _txtRailPostSpc, _txtRlFixCnt,
+                         _txtRlSpcList, _txtRlSideOff, _txtRlPostDrop, _txtRlPltThk, _txtRlPltW, _txtRlPltL, _txtRlPltMat, _txtRlPltCls, _txtRlPltName, _txtRlPltPre,
+                         _txtRlPltNo, _txtRlBoltDia, _txtRlBoltX, _txtRlBoltY, _txtRlBoltDel;
 
-        private ComboBox _cmbRlRailMount, _cmbRailInfill, _cmbRlTopRot, _cmbRlMidRot, _cmbRlBalRot,
-                         _cmbRlBotRailOn, _cmbRlGrabOn, _cmbRailKickMode;
-        private TextBox _txtRlTopProf, _txtRlTopMat, _txtRlTopCls, _txtRlTopName, _txtRlTopPre, _txtRlTopNo, _txtRlAsmPre, _txtRlAsmNo,
-                        _txtRlMidProf, _txtRlMidMat, _txtRlMidCls, _txtRlMidName, _txtRlMidPre, _txtRlMidNo,
-                        _txtRlBalProf, _txtRlBalMat, _txtRlBalCls, _txtRlBalName, _txtRlBalPre, _txtRlBalNo,
-                        _txtRailMidCnt, _txtRlMidHList, _txtRlBotClear, _txtRailBalGap, _txtRlBalPerStp,
-                        _txtRlGrabProf, _txtRlGrabOff, _txtRlGrabZOff,
-                        _txtRlPanFrmPrf, _txtRlPanThk, _txtRlPanMat, _txtRlPanGap, _txtRlPanCls,
-                        _txtRailKickH, _txtRailKickThk, _txtRailKickGap, _txtRlKickCls, _txtRlKickName, _txtRlKickPre;
+        protected ComboBox _cmbRlRailMount, _cmbRailInfill, _cmbRlTopRot, _cmbRlMidRot, _cmbRlBalRot, _cmbRlBotRailOn, _cmbRlGrabOn, _cmbRailKickMode;
+        private TextBox _txtRlBalPerStp;
+        protected TextBox _txtRlTopProf, _txtRlTopMat, _txtRlTopCls, _txtRlTopName, _txtRlTopPre, _txtRlTopNo, _txtRlAsmPre, _txtRlAsmNo, _txtRlMidProf, _txtRlMidMat,
+                         _txtRlMidCls, _txtRlMidName, _txtRlMidPre, _txtRlMidNo, _txtRlBalProf, _txtRlBalMat, _txtRlBalCls, _txtRlBalName, _txtRlBalPre, _txtRlBalNo,
+                         _txtRailMidCnt, _txtRlMidHList, _txtRlBotClear, _txtRailBalGap, _txtRlGrabProf, _txtRlGrabOff, _txtRlGrabZOff, _txtRlPanFrmPrf, _txtRlPanThk,
+                         _txtRlPanMat, _txtRlPanGap, _txtRlPanCls, _txtRailKickH, _txtRailKickThk, _txtRailKickGap, _txtRlKickCls, _txtRlKickName, _txtRlKickPre;
 
         // --- Tekla Modify filtre onay kutulari (StairProPluginData ile birebir 280 == 280 eslesme) ---
         private CheckBox _chkLayout, _chkUseCustomElev, _chkStartElev, _chkEndElev, _chkAutoRiser, _chkRiserCount,
@@ -174,23 +173,17 @@ namespace StairProPlugin.UI
                          _chkTLStfProf, _chkTLStfMat, _chkTLStfRot, _chkTLStfCls, _chkTLStfName,
                          _chkTLndPartPre, _chkTLndPartNo, _chkTLStfPre, _chkTLStfNo, _chkTLndAsmPre, _chkTLndAsmNo,
                          _chkTLPltMat, _chkTLPltCls, _chkTLPltName, _chkTLPltPre, _chkTLPltNo;
-        private CheckBox _chkRlLeftMode, _chkRlRightMode, _chkRlTransMode, _chkRlStartOff, _chkRlEndOff,
-                         _chkRlSpcMode, _chkRlFixCnt, _chkRlEveryNTrd, _chkRlSpcList, _chkRlPostStyle, _chkRlTwinGap,
-                         _chkRlPostRot, _chkRlTopRot, _chkRlMidRot, _chkRlBalRot, _chkRlLandMount, _chkRlBpCover,
-                         _chkRlRailMount, _chkRlBotRailOn, _chkRlBotClear, _chkRlMidHList,
-                         _chkRlGrabOn, _chkRlGrabProf, _chkRlGrabOff, _chkRlGrabZOff, _chkRlEndCaps,
-                         _chkRlBalPerStp, _chkRlPanFrmPrf, _chkRlPanThk, _chkRlPanMat, _chkRlPanGap, _chkRlPanCls,
-                         _chkRailInfill, _chkRailLandBack, _chkRailTopSides,
-                         _chkRailFlightH, _chkRailLandH, _chkRailPostSpc, _chkRailMidCnt, _chkRailBalGap,
-                         _chkRailCorner, _chkRailBendR, _chkRailStartEnd, _chkRailTopEnd, _chkRailEndExt, _chkRailAsmMode,
-                         _chkRailKickMode, _chkRailKickH, _chkRailKickThk, _chkRailKickGap, _chkRlKickCls, _chkRlKickName, _chkRlKickPre,
-                         _chkRlTopProf, _chkRlTopMat, _chkRlTopCls, _chkRlTopName, _chkRlTopPre, _chkRlTopNo, _chkRlAsmPre, _chkRlAsmNo,
-                         _chkRlMidProf, _chkRlMidMat, _chkRlMidCls, _chkRlMidName, _chkRlMidPre, _chkRlMidNo,
-                         _chkRlPostProf, _chkRlPostMat, _chkRlPostCls, _chkRlPostName, _chkRlPostPre, _chkRlPostNo,
-                         _chkRlBalProf, _chkRlBalMat, _chkRlBalCls, _chkRlBalName, _chkRlBalPre, _chkRlBalNo,
-                         _chkRlMountType, _chkRlSideOff, _chkRlPostDrop,
-                         _chkRlPltThk, _chkRlPltW, _chkRlPltL, _chkRlPltMat, _chkRlPltCls, _chkRlPltName, _chkRlPltPre, _chkRlPltNo,
-                         _chkRlBoltMode, _chkRlBoltDia, _chkRlBoltX, _chkRlBoltY, _chkRlBoltDel;
+        private CheckBox _chkRlLeftMode, _chkRlRightMode, _chkRlEveryNTrd, _chkRlLandMount, _chkRlBalPerStp, _chkRailLandBack, _chkRailTopSides, _chkRailAsmMode;
+        protected CheckBox _chkRlTransMode, _chkRlStartOff, _chkRlEndOff, _chkRlSpcMode, _chkRlFixCnt, _chkRlSpcList, _chkRlPostStyle, _chkRlTwinGap, _chkRlPostRot,
+                         _chkRlTopRot, _chkRlMidRot, _chkRlBalRot, _chkRlBpCover, _chkRlRailMount, _chkRlBotRailOn, _chkRlBotClear, _chkRlMidHList, _chkRlGrabOn,
+                         _chkRlGrabProf, _chkRlGrabOff, _chkRlGrabZOff, _chkRlEndCaps, _chkRlPanFrmPrf, _chkRlPanThk, _chkRlPanMat, _chkRlPanGap, _chkRlPanCls,
+                         _chkRailInfill, _chkRailFlightH, _chkRailLandH, _chkRailPostSpc, _chkRailMidCnt, _chkRailBalGap, _chkRailCorner, _chkRailBendR,
+                         _chkRailStartEnd, _chkRailTopEnd, _chkRailEndExt, _chkRailKickMode, _chkRailKickH, _chkRailKickThk, _chkRailKickGap, _chkRlKickCls,
+                         _chkRlKickName, _chkRlKickPre, _chkRlTopProf, _chkRlTopMat, _chkRlTopCls, _chkRlTopName, _chkRlTopPre, _chkRlTopNo, _chkRlAsmPre, _chkRlAsmNo,
+                         _chkRlMidProf, _chkRlMidMat, _chkRlMidCls, _chkRlMidName, _chkRlMidPre, _chkRlMidNo, _chkRlPostProf, _chkRlPostMat, _chkRlPostCls,
+                         _chkRlPostName, _chkRlPostPre, _chkRlPostNo, _chkRlBalProf, _chkRlBalMat, _chkRlBalCls, _chkRlBalName, _chkRlBalPre, _chkRlBalNo,
+                         _chkRlMountType, _chkRlSideOff, _chkRlPostDrop, _chkRlPltThk, _chkRlPltW, _chkRlPltL, _chkRlPltMat, _chkRlPltCls, _chkRlPltName, _chkRlPltPre,
+                         _chkRlPltNo, _chkRlBoltMode, _chkRlBoltDia, _chkRlBoltX, _chkRlBoltY, _chkRlBoltDel;
 
         public StairProPluginForm()
         {
@@ -352,13 +345,16 @@ namespace StairProPlugin.UI
             UpdateSchematics();
         }
 
-        private string T(string key) { return UiStrings.T(_lang, key); }
+        protected virtual string T(string key) { return UiStrings.T(_lang, key); }
+
+        /// <summary>Son kullanilan degerlerin dosyasi; her pencerenin kendi dosyasi var.</summary>
+        protected virtual string StoreFile { get { return UserDefaultsStore.StairFile; } }
 
         // ============================================================
         // CANLI ONIZLEME (sagda acilip kapanan bolme)
         // ============================================================
         private const int BaseWidth = 980, PreviewWidth = 440;
-        private StairPreviewPanel _preview;
+        protected StairPreviewPanel _preview;
         private Button _btnPreview;
         private Timer _previewTimer;
         private bool _previewOn;
@@ -382,15 +378,17 @@ namespace StairProPlugin.UI
             _previewTimer = new Timer { Interval = 300 };
             _previewTimer.Tick += delegate { _previewTimer.Stop(); RefreshPreview(); };
             Disposed += delegate { _previewTimer.Dispose(); };
-            foreach (var kv in _fields)
-            {
-                kv.Value.Input.TextChanged += delegate { QueuePreview(); };
-                var cb = kv.Value.Input as ComboBox;
-                if (cb != null) cb.SelectedIndexChanged += delegate { QueuePreview(); };
-            }
+            foreach (var kv in _fields) WatchForPreview(kv.Value.Input);
             // Kucuk ekranda pencere tasmasin: ilk acilista yalnizca yer varsa gosterilir
             int fits = Screen.PrimaryScreen.WorkingArea.Width >= BaseWidth + PreviewWidth + 60 ? 1 : 0;
             ShowPreview(UserDefaultsStore.GetInt(UserDefaultsStore.Load(), "ShowPreview", fits) == 1);
+        }
+
+        protected void WatchForPreview(Control input)
+        {
+            input.TextChanged += delegate { QueuePreview(); };
+            var cb = input as ComboBox;
+            if (cb != null) cb.SelectedIndexChanged += delegate { QueuePreview(); };
         }
 
         private void ShowPreview(bool on)
@@ -402,14 +400,14 @@ namespace StairProPlugin.UI
             if (on) QueuePreview();
         }
 
-        private void QueuePreview()
+        protected void QueuePreview()
         {
             if (_previewTimer == null || !_previewOn) return;
             _previewTimer.Stop();
             _previewTimer.Start();
         }
 
-        private static bool IsUnsetValue(object v)
+        protected static bool IsUnsetValue(object v)
         {
             if (v is int) return (int)v == int.MinValue;
             if (v is double) return (double)v == double.MinValue;
@@ -417,10 +415,10 @@ namespace StairProPlugin.UI
         }
 
         /// <summary>Kutulardaki degerler; Tekla'nin veri deposuna dokunmaz.</summary>
-        private StairProPluginData ReadControls()
+        protected TData ReadControls<TData>() where TData : class, new()
         {
-            var data = new StairProPluginData();
-            foreach (System.Reflection.FieldInfo f in typeof(StairProPluginData).GetFields())
+            var data = new TData();
+            foreach (System.Reflection.FieldInfo f in typeof(TData).GetFields())
             {
                 FieldBinding fb;
                 _fields.TryGetValue(f.Name, out fb);
@@ -441,6 +439,23 @@ namespace StairProPlugin.UI
             return data;
         }
 
+        protected virtual StairGeometryResult Calculate(List<string> lines, out Func<StairGeometryResult, PreviewScene> scene)
+        {
+            double z1, z2;
+            if (!TryGetEffectiveElevations(out z1, out z2)) { z1 = 0; z2 = ParameterMapper.DefaultRise; }
+            var notes = new List<string>();
+            int filled;
+            StairParameters sp = new ParameterMapper(IsUnsetValue).Map(ReadControls<StairProPluginData>(), z1, z2, 1000.0, notes, out filled);
+            if (sp.AutoGoingFromSpan) { sp.AutoGoingFromSpan = false; lines.Add(T("PrvAutoGoing")); }
+            scene = delegate(StairGeometryResult x) { return PreviewScene.Build(x, sp.StairWidth); };
+            return StairGeometryEngine.Build(sp);
+        }
+
+        protected virtual string InfoLine(StairGeometryResult r)
+        {
+            return string.Format(CultureInfo.InvariantCulture, T("PrvInfoFmt"), r.RiserCount, r.RiserHeight, r.TotalRun, r.Beams.Count + r.Plates.Count + r.PolyBeams.Count);
+        }
+
         private void RefreshPreview()
         {
             if (IsDisposed || !_previewOn) return;
@@ -448,21 +463,16 @@ namespace StairProPlugin.UI
             _preview.SetTexts(T("PrvIso"), T("PrvSide"), T("PrvPlan"));
             try
             {
-                double z1, z2;
-                if (!TryGetEffectiveElevations(out z1, out z2)) { z1 = 0; z2 = ParameterMapper.DefaultRise; }
-                var notes = new List<string>();
-                int filled;
-                StairParameters sp = new ParameterMapper(IsUnsetValue).Map(ReadControls(), z1, z2, 1000.0, notes, out filled);
                 var lines = new List<string>();
-                if (sp.AutoGoingFromSpan) { sp.AutoGoingFromSpan = false; lines.Add(T("PrvAutoGoing")); }
-                StairGeometryResult r = StairGeometryEngine.Build(sp);
+                Func<StairGeometryResult, PreviewScene> scene;
+                StairGeometryResult r = Calculate(lines, out scene);
                 foreach (string s in r.Errors) lines.Add(NoticeText.Localize(s, tr));
                 foreach (string s in r.Warnings) lines.Add(NoticeText.Localize(s, tr));
                 Color color = !r.Success ? Color.FromArgb(190, 30, 30) : (lines.Count > 0 ? Color.FromArgb(170, 90, 0) : Color.FromArgb(20, 122, 65));
                 string info = r.Success
-                    ? string.Format(CultureInfo.InvariantCulture, T("PrvInfoFmt"), r.RiserCount, r.RiserHeight, r.TotalRun, r.Beams.Count + r.Plates.Count + r.PolyBeams.Count)
+                    ? InfoLine(r)
                     : "";
-                _preview.ShowScene(PreviewScene.Build(r, sp.StairWidth), info, lines.Count > 0 ? "• " + string.Join("\n• ", lines.ToArray()) : T("PrvOk"), color);
+                _preview.ShowScene(scene(r), info, lines.Count > 0 ? "• " + string.Join("\n• ", lines.ToArray()) : T("PrvOk"), color);
             }
             catch (Exception ex)
             {
@@ -489,7 +499,7 @@ namespace StairProPlugin.UI
             return t;
         }
 
-        private Label AddLocalizedLabel(Control parent, string key, int x, int y, int w, int h, Font font)
+        protected Label AddLocalizedLabel(Control parent, string key, int x, int y, int w, int h, Font font)
         {
             var lbl = new Label { Text = T(key), Location = new Point(x, y), Size = new Size(w, h), Font = font ?? Font };
             parent.Controls.Add(lbl);
@@ -497,7 +507,7 @@ namespace StairProPlugin.UI
             return lbl;
         }
 
-        private GroupBox AddLocalizedGroup(TabPage tab, string key, int x, int y, int w, int h)
+        protected GroupBox AddLocalizedGroup(TabPage tab, string key, int x, int y, int w, int h)
         {
             var grp = new GroupBox
             {
@@ -565,7 +575,7 @@ namespace StairProPlugin.UI
             Reg(attr, tab, lbl, cb, chk, null);
         }
 
-        private void AddInlineCombo(TabPage tab, Control parent, ref ComboBox cb, ref CheckBox chk, string labelKey, string attr, int x, int y, int lblW, int cbW, string[] items, int defIdx)
+        protected void AddInlineCombo(TabPage tab, Control parent, ref ComboBox cb, ref CheckBox chk, string labelKey, string attr, int x, int y, int lblW, int cbW, string[] items, int defIdx)
         {
             chk = MakeFilter(parent, attr, x, y + 3);
             Label lbl = AddLocalizedLabel(parent, labelKey, x + 18, y + 4, lblW, 18, Font);
@@ -577,7 +587,7 @@ namespace StairProPlugin.UI
             Reg(attr, tab, lbl, cb, chk, null);
         }
 
-        private void AddInlineText(TabPage tab, Control parent, ref TextBox tb, ref CheckBox chk, string labelKey, string attr, string type, int x, int y, int lblW, int tbW, string def)
+        protected void AddInlineText(TabPage tab, Control parent, ref TextBox tb, ref CheckBox chk, string labelKey, string attr, string type, int x, int y, int lblW, int tbW, string def)
         {
             chk = MakeFilter(parent, attr, x, y + 3);
             Label lbl = AddLocalizedLabel(parent, labelKey, x + 18, y + 4, lblW, 18, Font);
@@ -1664,7 +1674,7 @@ namespace StairProPlugin.UI
         }
 
         // ---------- canli dil degisimi (EN <-> TR) ----------
-        private void ApplyLanguage()
+        protected virtual void ApplyLanguage()
         {
             _loading = true;
             try
@@ -1774,7 +1784,7 @@ namespace StairProPlugin.UI
             UpdateSchematics();
         }
 
-        private static void UpdateComboItems(ComboBox cb, string[] texts)
+        protected static void UpdateComboItems(ComboBox cb, string[] texts)
         {
             if (cb == null) return;
             int idx = cb.SelectedIndex;
@@ -1834,7 +1844,7 @@ namespace StairProPlugin.UI
         }
 
         // ---------- dinamik aktif/pasif ----------
-        private void SetEnabled(string attr, bool enabled)
+        protected void SetEnabled(string attr, bool enabled)
         {
             FieldBinding f;
             if (!_fields.TryGetValue(attr, out f)) return;
@@ -1856,7 +1866,7 @@ namespace StairProPlugin.UI
             }
         }
 
-        private void UpdateFieldStates()
+        protected virtual void UpdateFieldStates()
         {
             if (_loading || _cmbLayout == null || _cmbStringer == null || _cmbTread == null || _cmbTopLandOn == null) return;
 
@@ -2273,10 +2283,8 @@ namespace StairProPlugin.UI
         // ---------- Sadece UI bos alanlarini doldur (ASLA SetAttributeValue cagirmaz -> Modify/duzenleme asla bozulmaz!) ----------
         private void FillEmptyControlsUiOnly(TabPage onlyTab)
         {
-            var def = UserDefaultsStore.Load();
-            bool isBrandNewBlank = (onlyTab == null
-                && _txtStairWidth != null && string.IsNullOrEmpty(_txtStairWidth.Text != null ? _txtStairWidth.Text.Trim() : "")
-                && _txtStringerProfile != null && string.IsNullOrEmpty(_txtStringerProfile.Text != null ? _txtStringerProfile.Text.Trim() : ""));
+            var def = UserDefaultsStore.Load(StoreFile);
+            bool isBrandNewBlank = onlyTab == null && NothingLoadedYet();
             _loading = true;
             try
             {
@@ -2306,6 +2314,27 @@ namespace StairProPlugin.UI
                 _loading = false;
             }
         }
+
+        protected static bool IsBlank(TextBox tb) { return tb != null && string.IsNullOrEmpty(tb.Text != null ? tb.Text.Trim() : ""); }
+
+        /// <summary>Yeni kurulum: Tekla butun kutulari bos getirdi; secim kutulari da varsayilana alinir.</summary>
+        protected virtual bool NothingLoadedYet() { return IsBlank(_txtStairWidth) && IsBlank(_txtStringerProfile); }
+
+        /// <summary>Tureyen pencerede kullanilmayan alanlari ve sekmeleri kaldirir; Tekla'ya da yazilmazlar.</summary>
+        protected void KeepOnly(TabPage[] tabs, string[] drop)
+        {
+            foreach (string attr in new List<string>(_fields.Keys))
+            {
+                FieldBinding f = _fields[attr];
+                if (Array.IndexOf(tabs, f.Tab) >= 0 && Array.IndexOf(drop, attr) < 0) continue;
+                foreach (Control c in new Control[] { f.Input, f.Filter, f.Extra, f.Label }) if (c != null) c.Visible = false;
+                _fields.Remove(attr);
+            }
+            foreach (TabPage t in new List<TabPage>(System.Linq.Enumerable.Cast<TabPage>(_tabs.TabPages)))
+                if (Array.IndexOf(tabs, t) < 0) _tabs.TabPages.Remove(t);
+        }
+
+        protected void SetRailingSides(int left, int right) { _cmbRlLeftMode.SelectedIndex = left; _cmbRlRightMode.SelectedIndex = right; }
 
         private void EnsureFiltersChecked()
         {
@@ -2427,14 +2456,14 @@ namespace StairProPlugin.UI
             }
             map["UiLanguage"] = _lang;
             map.Remove("FirstRiserAdd"); // ise ozel: baska merdivene tasinmasin
-            UserDefaultsStore.Save(map);
+            UserDefaultsStore.Save(map, StoreFile);
             if (alsoSaveTeklaStandard)
             {
                 try { SaveValues("standard"); } catch { }
             }
         }
 
-        private void UpdateSchematics()
+        protected virtual void UpdateSchematics()
         {
             if (_cmbLayout == null || _cmbStringer == null || _cmbTread == null) return;
             string suf = string.Equals(_lang, "tr", StringComparison.OrdinalIgnoreCase) ? "_tr" : "_en";

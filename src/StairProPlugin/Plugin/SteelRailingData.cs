@@ -1,0 +1,102 @@
+﻿using Tekla.Structures.Plugins;
+
+namespace StairProPlugin.Plugin
+{
+    /// <summary>Merdivensiz korkulugun alanlari. Rl*/Rail* alanlari StairProPluginData ile ayni ad ve anlamdadir.</summary>
+    public class SteelRailingData
+    {
+        [StructuresField("RsFloorSide")] public int RsFloorSide;
+        [StructuresField("RsType")] public int RsType;
+        [StructuresField("RsClosed")] public int RsClosed;
+        [StructuresField("RsEdgeDepth")] public double RsEdgeDepth;
+        [StructuresField("RsFloorFin")] public double RsFloorFin;
+
+        [StructuresField("RlTransMode")] public int RlTransMode;
+        [StructuresField("RlStartOff")] public double RlStartOff;
+        [StructuresField("RlEndOff")] public double RlEndOff;
+        [StructuresField("RlSpcMode")] public int RlSpcMode;
+        [StructuresField("RlFixCnt")] public int RlFixCnt;
+        [StructuresField("RlSpcList")] public string RlSpcList;
+        [StructuresField("RlPostStyle")] public int RlPostStyle;
+        [StructuresField("RlTwinGap")] public double RlTwinGap;
+        [StructuresField("RlPostRot")] public int RlPostRot;
+        [StructuresField("RlTopRot")] public int RlTopRot;
+        [StructuresField("RlMidRot")] public int RlMidRot;
+        [StructuresField("RlBalRot")] public int RlBalRot;
+        [StructuresField("RlBpCover")] public int RlBpCover;
+        [StructuresField("RlRailMount")] public int RlRailMount;
+        [StructuresField("RlBotRailOn")] public int RlBotRailOn;
+        [StructuresField("RlBotClear")] public double RlBotClear;
+        [StructuresField("RlMidHList")] public string RlMidHList;
+        [StructuresField("RlGrabOn")] public int RlGrabOn;
+        [StructuresField("RlGrabProf")] public string RlGrabProf;
+        [StructuresField("RlGrabOff")] public double RlGrabOff;
+        [StructuresField("RlGrabZOff")] public double RlGrabZOff;
+        [StructuresField("RlEndCaps")] public int RlEndCaps;
+        [StructuresField("RlPanFrmPrf")] public string RlPanFrmPrf;
+        [StructuresField("RlPanThk")] public double RlPanThk;
+        [StructuresField("RlPanMat")] public string RlPanMat;
+        [StructuresField("RlPanGap")] public double RlPanGap;
+        [StructuresField("RlPanCls")] public string RlPanCls;
+        [StructuresField("RailInfill")] public int RailInfill;
+        [StructuresField("RailFlightH")] public double RailFlightH;
+        [StructuresField("RailLandH")] public double RailLandH;
+        [StructuresField("RailPostSpc")] public double RailPostSpc;
+        [StructuresField("RailMidCnt")] public int RailMidCnt;
+        [StructuresField("RailBalGap")] public double RailBalGap;
+        [StructuresField("RailCorner")] public int RailCorner;
+        [StructuresField("RailBendR")] public double RailBendR;
+        [StructuresField("RailStartEnd")] public int RailStartEnd;
+        [StructuresField("RailTopEnd")] public int RailTopEnd;
+        [StructuresField("RailEndExt")] public double RailEndExt;
+        [StructuresField("RailKickMode")] public int RailKickMode;
+        [StructuresField("RailKickH")] public double RailKickH;
+        [StructuresField("RailKickThk")] public double RailKickThk;
+        [StructuresField("RailKickGap")] public double RailKickGap;
+        [StructuresField("RlKickCls")] public string RlKickCls;
+        [StructuresField("RlKickName")] public string RlKickName;
+        [StructuresField("RlKickPre")] public string RlKickPre;
+        [StructuresField("RlTopProf")] public string RlTopProf;
+        [StructuresField("RlTopMat")] public string RlTopMat;
+        [StructuresField("RlTopCls")] public string RlTopCls;
+        [StructuresField("RlTopName")] public string RlTopName;
+        [StructuresField("RlTopPre")] public string RlTopPre;
+        [StructuresField("RlTopNo")] public int RlTopNo;
+        [StructuresField("RlAsmPre")] public string RlAsmPre;
+        [StructuresField("RlAsmNo")] public int RlAsmNo;
+        [StructuresField("RlMidProf")] public string RlMidProf;
+        [StructuresField("RlMidMat")] public string RlMidMat;
+        [StructuresField("RlMidCls")] public string RlMidCls;
+        [StructuresField("RlMidName")] public string RlMidName;
+        [StructuresField("RlMidPre")] public string RlMidPre;
+        [StructuresField("RlMidNo")] public int RlMidNo;
+        [StructuresField("RlPostProf")] public string RlPostProf;
+        [StructuresField("RlPostMat")] public string RlPostMat;
+        [StructuresField("RlPostCls")] public string RlPostCls;
+        [StructuresField("RlPostName")] public string RlPostName;
+        [StructuresField("RlPostPre")] public string RlPostPre;
+        [StructuresField("RlPostNo")] public int RlPostNo;
+        [StructuresField("RlBalProf")] public string RlBalProf;
+        [StructuresField("RlBalMat")] public string RlBalMat;
+        [StructuresField("RlBalCls")] public string RlBalCls;
+        [StructuresField("RlBalName")] public string RlBalName;
+        [StructuresField("RlBalPre")] public string RlBalPre;
+        [StructuresField("RlBalNo")] public int RlBalNo;
+        [StructuresField("RlMountType")] public int RlMountType;
+        [StructuresField("RlSideOff")] public double RlSideOff;
+        [StructuresField("RlPostDrop")] public double RlPostDrop;
+        [StructuresField("RlPltThk")] public double RlPltThk;
+        [StructuresField("RlPltW")] public double RlPltW;
+        [StructuresField("RlPltL")] public double RlPltL;
+        [StructuresField("RlPltMat")] public string RlPltMat;
+        [StructuresField("RlPltCls")] public string RlPltCls;
+        [StructuresField("RlPltName")] public string RlPltName;
+        [StructuresField("RlPltPre")] public string RlPltPre;
+        [StructuresField("RlPltNo")] public int RlPltNo;
+        [StructuresField("RlBoltMode")] public int RlBoltMode;
+        [StructuresField("RlBoltDia")] public double RlBoltDia;
+        [StructuresField("RlBoltX")] public string RlBoltX;
+        [StructuresField("RlBoltY")] public string RlBoltY;
+        [StructuresField("RlBoltDel")] public string RlBoltDel;
+    }
+}

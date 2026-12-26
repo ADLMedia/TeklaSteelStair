@@ -56,7 +56,9 @@ try {
     # Common localization & catalog icon
     New-Item -ItemType Directory -Force -Path "$stage\common" | Out-Null
     Copy-Item "$root\src\StairProPlugin\Localization\SteelStairPro.ail" "$stage\common\SteelStairPro.ail"
+    Copy-Item "$root\src\StairProPlugin\Localization\SteelRailing.ail" "$stage\common\SteelRailing.ail"
     Copy-Item "$root\assets\catalog\et_element_SteelStairPro.bmp" "$stage\common\et_element_SteelStairPro.bmp"
+    Copy-Item "$root\assets\catalog\et_element_SteelRailing.bmp" "$stage\common\et_element_SteelRailing.bmp"
 
     $payloadZip = "$root\src\StairProInstaller\PayloadPro.zip"
     if (Test-Path $payloadZip) { Remove-Item $payloadZip -Force }

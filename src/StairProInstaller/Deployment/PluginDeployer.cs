@@ -51,24 +51,26 @@ namespace StairProInstaller.Deployment
                     }
                 }
 
-                // .ail yerellestirme dosyalari
-                string ailSrc = Path.Combine(tempDir, "common", "SteelStairPro.ail");
-                if (File.Exists(ailSrc))
+                // Her eklentinin katalog adi (.ail) ve ikonu (.bmp)
+                foreach (string plugin in Plugins)
                 {
-                    File.Copy(ailSrc, Path.Combine(target.PluginTargetDir, "SteelStairPro.ail"), true);
-                    File.Copy(ailSrc, Path.Combine(target.PluginTargetDir, "StairProPlugin.ail"), true);
-                    if (!string.IsNullOrEmpty(target.ExtensionsRoot) && Directory.Exists(target.ExtensionsRoot))
-                        File.Copy(ailSrc, Path.Combine(target.ExtensionsRoot, "SteelStairPro.ail"), true);
-                }
+                    string ailSrc = Path.Combine(tempDir, "common", plugin + ".ail");
+                    if (File.Exists(ailSrc))
+                    {
+                        File.Copy(ailSrc, Path.Combine(target.PluginTargetDir, plugin + ".ail"), true);
+                        if (plugin == Plugins[0]) File.Copy(ailSrc, Path.Combine(target.PluginTargetDir, "StairProPlugin.ail"), true);
+                        if (!string.IsNullOrEmpty(target.ExtensionsRoot) && Directory.Exists(target.ExtensionsRoot))
+                            File.Copy(ailSrc, Path.Combine(target.ExtensionsRoot, plugin + ".ail"), true);
+                    }
 
-                // Tekla katalog ikonu (et_element_SteelStairPro.bmp)
-                string bmpSrc = Path.Combine(tempDir, "common", "et_element_SteelStairPro.bmp");
-                if (File.Exists(bmpSrc))
-                {
-                    Directory.CreateDirectory(target.BitmapTargetDir);
-                    File.Copy(bmpSrc, Path.Combine(target.BitmapTargetDir, "et_element_SteelStairPro.bmp"), true);
-                    if (!string.IsNullOrEmpty(target.LegacyBitmapDir) && Directory.Exists(target.LegacyBitmapDir))
-                        File.Copy(bmpSrc, Path.Combine(target.LegacyBitmapDir, "et_element_SteelStairPro.bmp"), true);
+                    string bmp = "et_element_" + plugin + ".bmp", bmpSrc = Path.Combine(tempDir, "common", bmp);
+                    if (File.Exists(bmpSrc))
+                    {
+                        Directory.CreateDirectory(target.BitmapTargetDir);
+                        File.Copy(bmpSrc, Path.Combine(target.BitmapTargetDir, bmp), true);
+                        if (!string.IsNullOrEmpty(target.LegacyBitmapDir) && Directory.Exists(target.LegacyBitmapDir))
+                            File.Copy(bmpSrc, Path.Combine(target.LegacyBitmapDir, bmp), true);
+                    }
                 }
 
                 log("OK [" + target.Version + "] -> " + target.PluginTargetDir + "  [" + modeUsed + "]");
@@ -77,6 +79,15 @@ namespace StairProInstaller.Deployment
             {
                 try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true); } catch { }
             }
+        }
+
+        private static readonly string[] Plugins = { "SteelStairPro", "SteelRailing" };
+
+        private static void DeleteIn(string dir, string file)
+        {
+            if (string.IsNullOrEmpty(dir)) return;
+            string path = Path.Combine(dir, file);
+            if (File.Exists(path)) File.Delete(path);
         }
 
         private static void CopyPrebuiltBundle(string tempDir, string payloadKey, string destDir)
@@ -96,18 +107,11 @@ namespace StairProInstaller.Deployment
             if (Directory.Exists(target.PluginTargetDir))
                 Directory.Delete(target.PluginTargetDir, true);
 
-            if (!string.IsNullOrEmpty(target.ExtensionsRoot))
+            foreach (string plugin in Plugins)
             {
-                string rootAil = Path.Combine(target.ExtensionsRoot, "SteelStairPro.ail");
-                if (File.Exists(rootAil)) File.Delete(rootAil);
-            }
-
-            string bmp = Path.Combine(target.BitmapTargetDir, "et_element_SteelStairPro.bmp");
-            if (File.Exists(bmp)) File.Delete(bmp);
-            if (!string.IsNullOrEmpty(target.LegacyBitmapDir))
-            {
-                string lbmp = Path.Combine(target.LegacyBitmapDir, "et_element_SteelStairPro.bmp");
-                if (File.Exists(lbmp)) File.Delete(lbmp);
+                DeleteIn(target.ExtensionsRoot, plugin + ".ail");
+                DeleteIn(target.BitmapTargetDir, "et_element_" + plugin + ".bmp");
+                DeleteIn(target.LegacyBitmapDir, "et_element_" + plugin + ".bmp");
             }
 
             log("REMOVED [" + target.Version + "] <- " + target.PluginTargetDir);

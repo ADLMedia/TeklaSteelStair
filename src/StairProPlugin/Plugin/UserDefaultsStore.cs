@@ -9,15 +9,24 @@ namespace StairProPlugin.Plugin
 {
     public static class UserDefaultsStore
     {
-        private static string FilePath
+        public const string StairFile = "last_defaults.ini";
+        public const string RailingFile = "last_railing.ini"; // SteelRailing: merdivendeki korkuluk ayarlarina karismaz
+
+        private static string PathOf(string file)
         {
-            get
-            {
-                string dir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "TeklaSteelStairPro");
-                return Path.Combine(dir, "last_defaults.ini");
-            }
+            string dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "TeklaSteelStairPro");
+            return Path.Combine(dir, file);
+        }
+
+        public static Dictionary<string, string> GetBuiltInDefaults(string file)
+        {
+            var map = GetBuiltInDefaults();
+            if (file != RailingFile) return map;
+            map["RsFloorSide"] = "0"; map["RsType"] = "0"; map["RsClosed"] = "0"; map["RsEdgeDepth"] = "200"; map["RsFloorFin"] = "0";
+            map["RlMountType"] = "2"; map["RailTopEnd"] = "0"; map["RlBoltX"] = "80"; map["RlBoltY"] = "120"; map["RlPltW"] = "120"; map["RlPltL"] = "160";
+            return map;
         }
 
         /// <summary>Kullanicinin Tekla 2026'da ayarladigi degerler makronun yerlesik varsayilanlaridir.</summary>
@@ -318,12 +327,14 @@ namespace StairProPlugin.Plugin
             };
         }
 
-        public static Dictionary<string, string> Load()
+        public static Dictionary<string, string> Load() { return Load(StairFile); }
+
+        public static Dictionary<string, string> Load(string file)
         {
-            var map = GetBuiltInDefaults();
+            var map = GetBuiltInDefaults(file);
             try
             {
-                string path = FilePath;
+                string path = PathOf(file);
                 if (!File.Exists(path)) return map;
                 foreach (string raw in File.ReadAllLines(path, Encoding.UTF8))
                 {
@@ -340,18 +351,30 @@ namespace StairProPlugin.Plugin
             return map;
         }
 
-        public static void Save(IDictionary<string, string> values)
+        public static void Save(IDictionary<string, string> values, string file)
         {
             try
             {
-                var merged = Load();
+                var merged = Load(file);
                 foreach (var kv in values)
                 {
                     bool allowEmpty = BlankInputFiller.IsOptionalList(kv.Key);
                     if (allowEmpty || (!string.IsNullOrEmpty(kv.Value) && kv.Value.Trim().Length > 0))
                         merged[kv.Key] = kv.Value != null ? kv.Value.Trim() : "";
                 }
-                WriteAll(merged);
+                WriteAll(merged, file);
+            }
+            catch { }
+        }
+
+        /// <summary>SteelRailing'de son secilen hat; pencere onizlemesi onu gosterir.</summary>
+        public static void SaveLine(string line)
+        {
+            try
+            {
+                var merged = Load(RailingFile);
+                merged["LastLine"] = line;
+                WriteAll(merged, RailingFile);
             }
             catch { }
         }
@@ -411,9 +434,11 @@ namespace StairProPlugin.Plugin
             return false;
         }
 
-        private static void WriteAll(Dictionary<string, string> map)
+        private static void WriteAll(Dictionary<string, string> map) { WriteAll(map, StairFile); }
+
+        private static void WriteAll(Dictionary<string, string> map, string file)
         {
-            string path = FilePath;
+            string path = PathOf(file);
             string dir = Path.GetDirectoryName(path);
             if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
             var lines = new List<string>();

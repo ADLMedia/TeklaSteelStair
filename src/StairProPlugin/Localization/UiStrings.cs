@@ -206,6 +206,36 @@ namespace StairProPlugin.Localization
             { "SumNoZ", "Pick points P1–P2 or enter Z1 / Z2 to preview rise, slope and Blondel check." },
             { "StairWidth", "Clear stair width (W)" },
             { "Going", "Going / tread run (G)" },
+            // SteelRailing penceresi ("Rs:" = ayni anahtarin orada gorunen metni)
+            { "Rs:FormTitle", "Steel Railing (without stair)" },
+            { "Rs:GrpRailPreset", "Presets & Line" },
+            { "Rs:GrpRailGeo", "Heights, Corners & Ends" },
+            { "Rs:RailFlightH", "Height on slope (Hf)" },
+            { "Rs:RailLandH", "Height on level (Hl)" },
+            { "Rs:RlMountType", "Post mount" }, { "Rs:GrpRailMountGeo", "Mount on Floor Edge & Bolts" }, { "Rs:RailKick1", "Level Parts Only" },
+            { "Rs:RlMnt0", "Auto (Base Plate)" },
+            { "Rs:RlMnt5", "Side-Mounted (Welded, No Plate)" },
+            { "Rs:RailInf3", "Balusters Standing on the Floor" },
+            { "Rs:RlSpc2", "(stairs only)" },
+            { "Rs:RlSideOff", "Edge distance (e)" },
+            { "Rs:RailStartEnd", "Start end style" },
+            { "Rs:RailTopEnd", "Finish end style" },
+            { "Rs:RlTransMode", "Level / slope transition" },
+            { "RsFloorSide", "Floor side" },
+            { "RsSide0", "Left of picking" },
+            { "RsSide1", "Right of picking" },
+            { "RsType", "Type" },
+            { "RsType0", "Full railing" },
+            { "RsType1", "Wall handrail only" },
+            { "RsClosed", "Close line to first point" },
+            { "RsEdgeDepth", "Edge beam depth" },
+            { "RsFloorFin", "Floor finish" },
+            { "RsInfoFmt", "{0:0} mm line   |   {1} posts   |   {2} parts" },
+            { "RsDoneFmt", "{0:0} mm railing, {1} parts." },
+            { "RsErr", " ERROR: " },
+            { "RsPick", "Pick points along the floor edge, in order; middle button to finish" },
+            { "RsPicFloor", "FLOOR" },
+            { "RsPicHint", "Pick the top edge of the floor in order; the middle mouse button finishes. The floor must lie on the hatched side; if it does not, change 'Floor side' and press Modify. For an opening pick all corners and set 'Close line' to Yes.\nFloor finish: thickness added later on top of the picked level; heights are measured from the finished floor." },
             { "PrvShow", "Preview »" }, { "PrvHide", "« Preview" },
             { "PrvIso", "3D" }, { "PrvSide", "Side" }, { "PrvPlan", "Plan" },
             { "PrvInfoFmt", "{0} risers × {1:0.#} mm   |   {2:0} mm run   |   {3} parts" },
@@ -562,6 +592,36 @@ namespace StairProPlugin.Localization
             { "SumNoZ", "Rıht, eğim ve Blondel kontrolü için P1–P2 seçin veya Z1 / Z2 kotlarını girin." },
             { "StairWidth", "Merdiven genişliği (W)" },
             { "Going", "Basamak derinliği / basma (G)" },
+            // SteelRailing penceresi
+            { "Rs:FormTitle", "Çelik Korkuluk (Merdivensiz)" },
+            { "Rs:GrpRailPreset", "Hazır Şablonlar & Hat" },
+            { "Rs:GrpRailGeo", "Yükseklikler, Köşe & Uçlar" },
+            { "Rs:RailFlightH", "Eğimli yerde yük. (Hf)" },
+            { "Rs:RailLandH", "Düz yerde yük. (Hl)" },
+            { "Rs:RlMountType", "Dikme bağlantısı" }, { "Rs:GrpRailMountGeo", "Döşeme Kenarına Bağlantı & Cıvatalar" }, { "Rs:RailKick1", "Düz yerlerde" },
+            { "Rs:RlMnt0", "Otomatik (Taban Plakalı)" },
+            { "Rs:RlMnt5", "Yandan Kaynaklı (Plakasız)" },
+            { "Rs:RailInf3", "Döşemeye Dikilen Parmaklık" },
+            { "Rs:RlSpc2", "(yalnız merdivende)" },
+            { "Rs:RlSideOff", "Kenar mesafesi (e)" },
+            { "Rs:RailStartEnd", "Başlangıç ucu" },
+            { "Rs:RailTopEnd", "Bitiş ucu" },
+            { "Rs:RlTransMode", "Düz / eğimli geçişi" },
+            { "RsFloorSide", "Döşeme tarafı" },
+            { "RsSide0", "Seçim yönünün solu" },
+            { "RsSide1", "Seçim yönünün sağı" },
+            { "RsType", "Tür" },
+            { "RsType0", "Tam korkuluk" },
+            { "RsType1", "Yalnız duvar küpeştesi" },
+            { "RsClosed", "Hattı ilk noktaya kapat" },
+            { "RsEdgeDepth", "Kenar kirişi yük." },
+            { "RsFloorFin", "Kaplama kalınlığı" },
+            { "RsInfoFmt", "hat {0:0} mm   |   {1} dikme   |   {2} parça" },
+            { "RsDoneFmt", "{0:0} mm korkuluk, {1} parça." },
+            { "RsErr", " HATA: " },
+            { "RsPick", "Döşeme kenarı boyunca noktaları sırayla seçin; bitirmek için orta tuş" },
+            { "RsPicFloor", "DÖŞEME" },
+            { "RsPicHint", "Döşemenin üst kenarını sırayla seçin; orta fare tuşu bitirir. Döşeme taralı tarafta kalmalı; ters çıkarsa 'Döşeme tarafı'nı değiştirip Modify yapın. Boşluk çevresi için bütün köşeleri seçip 'Hattı kapat'a Evet deyin.\nKaplama kalınlığı: seçilen kotun üstüne sonradan gelecek kalınlık; yükseklikler bitmiş döşemeden ölçülür." },
             { "PrvShow", "Önizleme »" }, { "PrvHide", "« Önizleme" },
             { "PrvIso", "3B" }, { "PrvSide", "Yan" }, { "PrvPlan", "Plan" },
             { "PrvInfoFmt", "{0} rıht × {1:0.#} mm   |   boy {2:0} mm   |   {3} parça" },
@@ -720,6 +780,13 @@ namespace StairProPlugin.Localization
             { "RecNeedZ", "Rıht hesabı için üst kot (Z2), başlangıç kotundan (Z1) büyük olmalıdır." },
             { "RecTitle", "Çelik Merdiven — Rıht Önerisi" }
         };
+
+        /// <summary>first yoksa key'in metni.</summary>
+        public static string T(string lang, string first, string key)
+        {
+            var dict = string.Equals(lang, "tr", StringComparison.OrdinalIgnoreCase) ? Tr : En;
+            return T(lang, dict.ContainsKey(first) ? first : key);
+        }
 
         public static string T(string lang, string key)
         {

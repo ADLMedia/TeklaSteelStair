@@ -16,7 +16,7 @@ namespace StairCore.Engines.Railing
         {
             StairParameters p = ctx.Params;
             int loose = 0;
-            for (int i = 0; i < ctx.Posts.Count; i++)
+            for (int i = 0; i < ctx.Posts.Count - (ctx.Closed ? 1 : 0); i++)
             {
                 PostPlacement pp = ctx.Posts[i];
                 RailingMountType mount = pp.IsLanding ? ctx.LandingMount : ctx.FlightMount;
@@ -147,6 +147,7 @@ namespace StairCore.Engines.Railing
             string coverTag;
             double surf = SurfaceZ(ctx, pp, out coverTag);
             cutDir = pp.Run;
+            if (ctx.Standalone) cutDir = new Vector3(pp.Run.X, pp.Run.Y, RailPath.SlopeAt(ctx.Path.Line(0, 0), pp.S)).Normalized(); // rampada ayak doseme egiminde
             if (onEdge)
             {
                 double m = pp.IsLanding ? 0.0 : RailPath.SlopeAt(ctx.Path.Line(0, 0), pp.S);
@@ -170,7 +171,7 @@ namespace StairCore.Engines.Railing
                 AddPlate(ctx, new Point3(pp.P.X, pp.P.Y, surf) + nrm * (thk + 1.5), cutDir, halfL + 8.0, pp.Out, halfW + 8.0, 3.0, "_ROZET", null);
             // Alt parca sac ise delinir; yan sacin ince ust kenarina ya da cerceve borusuna civata oturmaz, kaynaklanir
             if (coverTag != null && !onEdge)
-                RailingHelpers.EmitBolts(p, c, pp.Run, pp.Out, halfL, halfW, ProfileRotation.Top, tag, coverTag, thk + 35.0, ctx.Result);
+                RailingHelpers.EmitBolts(p, c, cutDir, pp.Out, halfL, halfW, ProfileRotation.Top, tag, coverTag, thk + 35.0, ctx.Result);
         }
 
         /// <summary>Duz yan sac: dikmenin altindaki sac kenarinin kotu ve egimi.</summary>
@@ -231,6 +232,7 @@ namespace StairCore.Engines.Railing
             coverTag = null;
             Point3 q = pp.P;
             double z = pp.P.Z;
+            if (ctx.Standalone) { coverTag = "FLOOR"; return z; }
             FlightSegment fl; double x;
             RailSpan sp = ctx.Path.SpanAt(pp.S);
             if (sp.IsLanding) z = sp.Level;
@@ -302,6 +304,7 @@ namespace StairCore.Engines.Railing
             Point3 q = pp.P + shift;
             // Tekla'da dusey parcanin donmesi dunya eksenine goredir: Y yonundeki kolda kesit ayrica 90 derece doner
             bool alongY = Math.Abs(pp.Run.Y) > 0.5;
+            if (ctx.Standalone) alongY = Math.Abs(pp.Run.Y) > Math.Abs(pp.Run.X);
             ctx.Result.Beams.Add(new BeamSpec
             {
                 Start = new Point3(q.X, q.Y, zBot - 40.0),
@@ -311,7 +314,7 @@ namespace StairCore.Engines.Railing
                 AssemblyPrefix = ctx.AsmPrefix, AssemblyStartNumber = ctx.AsmStart, Class = ctx.PostCls,
                 PlanePosition = BeamPlane.Middle, DepthPosition = BeamDepth.Middle,
                 Rotation = (ProfileRotation)(((int)ctx.Params.RailingPostRotation + (alongY ? 0 : 1)) % 4),
-                CheckDir = pp.Run, CheckExtent = ctx.LeafRun,
+                CheckDir = pp.Run, CheckExtent = ctx.LeafRun, RotationOffset = RailingHelpers.Skew(pp.Run),
                 Role = BeamRole.RailingPost, StartFitting = bot, EndFitting = top,
                 AssemblyGroup = ctx.AsmGroup, IsGroupMainPart = isMain,
                 ParentAssemblyGroup = isMain ? ctx.ParentGroup : null, ConnectAsSubAssembly = isMain && ctx.AsSubAsm,

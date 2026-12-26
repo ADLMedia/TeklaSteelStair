@@ -1,0 +1,7 @@
+string_utf8 albl_SteelRailing
+{
+    entry = ("enu", "Steel Railing");
+    entry = ("deu", "Stahlgeländer");
+    entry = ("fra", "Garde-corps métallique");
+    entry = ("rus", "Стальное ограждение");
+};

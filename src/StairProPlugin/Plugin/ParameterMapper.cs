@@ -12,7 +12,10 @@ namespace StairProPlugin.Plugin
 
         private readonly Func<object, bool> _isUnset;
 
-        public ParameterMapper(Func<object, bool> isUnset) { _isUnset = isUnset; }
+        private readonly string _file;
+
+        public ParameterMapper(Func<object, bool> isUnset) : this(isUnset, UserDefaultsStore.StairFile) { }
+        public ParameterMapper(Func<object, bool> isUnset, string file) { _isUnset = isUnset; _file = file; }
 
         private bool IsDefaultValue(int v) { return _isUnset(v); }
         private bool IsDefaultValue(double v) { return _isUnset(v); }
@@ -20,9 +23,9 @@ namespace StairProPlugin.Plugin
 
         public StairParameters Map(StairProPluginData raw, double startZ, double endZ, double span, List<string> notes, out int filled)
         {
-            var def = UserDefaultsStore.Load();
+            var def = UserDefaultsStore.Load(_file);
             bool riserCountMissing = !IsDefaultValue(raw.AutoRiser) && (IsDefaultValue(raw.RiserCount) || raw.RiserCount < 2);
-            var d = BlankInputFiller.Fill(raw, def, UserDefaultsStore.GetBuiltInDefaults(), _isUnset, out filled);
+            var d = BlankInputFiller.Fill(raw, def, UserDefaultsStore.GetBuiltInDefaults(_file), _isUnset, out filled);
             if (riserCountMissing) d.AutoRiser = 1; // adet yoksa yukseklikten hesapla
             var sp = new StairParameters();
 

@@ -2,6 +2,24 @@
 
 All notable changes to **TeklaSteelStair** will be documented in this file.
 
+## [1.3.0] - 2026-12-26
+
+### Added
+- **Railing without a stair (`SteelRailing`), installed with SteelStairPro:** a separate component for platforms, balconies, floor openings and ramps. Pick the points along the floor edge in order and finish with the middle button. Posts, mounts, infill, corners and presets are those of the stair railing.
+  - The floor can lie left or right of the picking direction; corners may have any angle from 40 degrees and edges may slope up to 50 degrees.
+  - *Close line* carries the railing around an opening or a platform without a start and an end.
+  - *Floor finish* measures the heights from the finished floor when the picked level is the bare slab.
+  - *Wall handrail only* gives a handrail on wall brackets.
+  - It has its own saved settings; the stair dialog keeps its own.
+- **Failures are reported, both plugins:** bolt or hole groups, end cuts and welds that Tekla refused, and a bolt standard that had to be replaced, are named in the status line and the log. They were silent before.
+
+### Changed
+- The status line follows the dialog language; it was always Turkish.
+
+### Fixed
+- Step-mounted balusters on U stairs with base plates could run into the next step by up to 15 mm.
+- Railing base plates at a corner keep clear of each other also when the plate is wide. Post positions next to a corner can change when such a stair is modified.
+
 ## [1.2.1] - 2026-12-26
 
 ### Fixed
