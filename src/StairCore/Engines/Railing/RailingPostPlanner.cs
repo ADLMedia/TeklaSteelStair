@@ -33,6 +33,13 @@ namespace StairCore.Engines.Railing
                 r.B = SnapToTread(ctx, r.B);
             }
 
+            else if (side && !brackets && !ctx.Standalone)
+            {
+                // Uc dikmeleri once yerine oturur, aralar sonra bolunur: aralik esit kalir, kupeste de oradan baslar
+                r.A = FitEnd(ctx, r.A, 1);
+                r.B = FitEnd(ctx, r.B, -1);
+            }
+
             var fix = new List<double> { r.A, r.B };
             var cuts = new List<double>();
             for (int i = 1; i < r.VS.Count - 1; i++) cuts.Add(r.VS[i]);
@@ -75,6 +82,15 @@ namespace StairCore.Engines.Railing
                     if (Near(cuts, j, corner + 100.0)) continue;
                     fix.RemoveAll(s => Math.Abs(s - j) < 250.0 && s > r.A + 0.1 && s < r.B - 0.1);
                     fix.Add(j);
+                }
+            // Kupestenin kirildigi yere dikme: kayitlar dikme dibinde kucuk parcaya bolunmez
+            if (side && !brackets && !onTread && p.RailingTransitionMode != RailingTransitionMode.VerticalGooseneck)
+                for (int i = 1; i < ctx.TopLine.Count - 1; i++)
+                {
+                    double j = ctx.TopLine[i].S;
+                    if (j - ctx.TopLine[i - 1].S < 0.5 || ctx.TopLine[i + 1].S - j < 0.5) continue; // sicrama
+                    if (r.IsCorner(j) || !r.IsGuarded(j - 1.0, j + 1.0) || Near(cuts, j, corner + 100.0) || j < r.A + 150.0 || j > r.B - 150.0) continue;
+                    if (fix.RemoveAll(s => Math.Abs(s - j) < 300.0 && s > r.A + 0.1 && s < r.B - 0.1 && !Near(cuts, s, corner + 5.0)) > 0) fix.Add(j);
                 }
             if (!brackets) for (int i = 0; i < fix.Count; i++) fix[i] = ClearOfEdges(r, fix[i], edge, p.TreadNosing);
             fix.RemoveAll(s => s < r.A - 0.1 || s > r.B + 0.1);
@@ -127,6 +143,19 @@ namespace StairCore.Engines.Railing
                     RailZ = railZ,
                     RailSlope = slope
                 };
+        }
+
+        private static double FitEnd(RailRunContext ctx, double s0, int dir)
+        {
+            RailPath r = ctx.Path;
+            List<SZ> pitch = r.Line(0, 0);
+            for (double d = 0.0; d <= 250.0; d += 5.0)
+            {
+                double s = s0 + dir * d;
+                if (s < r.A || s > r.B || r.HasCornerBetween(Math.Min(s, s0), Math.Max(s, s0))) break;
+                if (RailingMountBuilder.Fits(ctx, At(ctx, pitch, s))) return s;
+            }
+            return s0;
         }
 
         /// <summary>Dikmenin arkasinda yuz yoksa ya da ayagi ustteki basamaga carpiyorsa en yakin uygun yere kaydirir.</summary>

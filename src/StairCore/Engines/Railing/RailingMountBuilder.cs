@@ -58,7 +58,17 @@ namespace StairCore.Engines.Railing
             {
                 bool plated = mount != RailingMountType.SideWelded && mount != RailingMountType.TreadSideMounted;
                 double gap, t, w = plated ? Math.Max(p.RailingMountPlateWidth * 0.375, ctx.PostRun / 2.0 + 5.0) : ctx.PostRun / 2.0;
-                return MountHosts.Find(ctx.Hosts, pp.P, pp.Out, mount != RailingMountType.TreadSideMounted, w, ctx.PostLat / 2.0 + (plated ? PlateThk(p) : 0.0), Math.Max(250.0, ctx.Lateral * 0.35), out gap, out t) != null;
+                HostFace f = MountHosts.Find(ctx.Hosts, pp.P, pp.Out, mount != RailingMountType.TreadSideMounted, w, ctx.PostLat / 2.0 + (plated ? PlateThk(p) : 0.0), Math.Max(250.0, ctx.Lateral * 0.35), out gap, out t);
+                if (f == null) return false;
+                if (!f.IsStringer && ctx.OnInsetStringer) return false;
+                // Limonun kesilen ucunda plakaya/kola yer yoksa dikme biraz iceri kayar
+                double lo, hi, ph, pw;
+                f.ZRange(t - w, t + w, out lo, out hi);
+                if (plated) return !f.IsStringer || hi - lo >= Math.Min(60.0, p.RailingMountPlateLength > 0 ? p.RailingMountPlateLength : 160.0);
+                if (!f.IsStringer || gap - ctx.PostLat / 2.0 <= ArmFrom) return true;
+                BetweenFlanges(f, t, ref lo, ref hi);
+                ProfileDimensionParser.Parse(ctx.PostProf, out ph, out pw);
+                return hi - lo >= (IsTubePost(ctx) ? (Math.Abs(pw - ctx.LeafRun) > 0.1 ? pw : ph) : 50.0);
             }
             string cover; double m = 0;
             zBot = SurfaceZ(ctx, pp, out cover);
@@ -96,15 +106,22 @@ namespace StairCore.Engines.Railing
                 double w = plated ? Math.Max(halfW * k, ctx.PostRun / 2.0 + 5.0) : halfW * k;
                 f = MountHosts.Find(ctx.Hosts, pp.P, pp.Out, mount != RailingMountType.TreadSideMounted, w, halfLat + thk, Math.Max(250.0, ctx.Lateral * 0.35), out gap, out t);
                 if (f == null) continue;
-                halfW = w;
                 double lo, hi;
                 f.ZRange(t - w, t + w, out lo, out hi);
+                if (plated && f.IsStringer && hi - lo < 60.0 && k > 0.3)
+                {
+                    // Limonun sivri ucunda dar plaka daha yuksek bir yuze oturur
+                    double lo2, hi2, w2 = Math.Max(halfW * 0.375, ctx.PostRun / 2.0 + 5.0);
+                    if (w2 < w - 1.0 && f.ZRange(t - w2, t + w2, out lo2, out hi2) && hi2 - lo2 > hi - lo + 5.0) { w = w2; lo = lo2; hi = hi2; }
+                }
+                halfW = w;
                 Point3 face = new Point3(pp.P.X, pp.P.Y, 0) + pp.Out * -gap;
 
                 if (!plated)
                 {
                     zBot = f.IsStringer ? lo + Math.Min(10.0, (hi - lo) * 0.1) : lo;
-                    if (gap - halfLat > 2.0) Bridge(ctx, pp, pp.Out, face, gap - halfLat, lo, hi, tag);
+                    if (gap - halfLat > ArmFrom) zBot = Arm(ctx, pp, f, t, face, gap, lo, hi, tag);
+                    else if (gap - halfLat > 2.0) Bridge(ctx, pp, pp.Out, face, gap - halfLat, lo, hi, tag);
                     return true;
                 }
 
@@ -119,6 +136,11 @@ namespace StairCore.Engines.Railing
                 Point3 plateFace = face + pp.Out * thk;
                 if (mount == RailingMountType.SideBracketAngle && air > 2.0)
                     AddPlate(ctx, new Point3(plateFace.X, plateFace.Y, zc) + pp.Out * (air / 2.0), pp.Out, air / 2.0, up, len / 2.0, thk, "_KS", null);
+                else if (air > ArmFrom)
+                {
+                    zBot = Arm(ctx, pp, null, 0, plateFace, air + halfLat, zc - len / 2.0, zc + len / 2.0, null);
+                    return true;
+                }
                 else if (air > 2.0)
                     Bridge(ctx, pp, pp.Out, plateFace, air, zc - len / 2.0, zc + len / 2.0, null);
                 zBot = zc - len / 2.0;
@@ -126,6 +148,57 @@ namespace StairCore.Engines.Railing
             }
             zBot = pp.P.Z - Math.Max(0.0, p.RailingPostDrop);
             return false;
+        }
+
+        private static bool IsTubePost(RailRunContext ctx) { return MountHosts.IsHollowProfile(ctx.PostProf) && ctx.Params.RailingPostStyle != RailingPostStyle.TwinFlatBar; }
+
+        /// <summary>Kolun kaynaklanabilecegi dusey aralik: egik kiriste flans, egimle birlikte daha cok yer kaplar.</summary>
+        private static void BetweenFlanges(HostFace f, double t, ref double lo, ref double hi)
+        {
+            if (f.WebDepth <= 0) return;
+            double a, b, a2, b2, slope = 0;
+            if (f.ZRange(t, out a, out b) && f.ZRange(t + 10.0, out a2, out b2)) slope = (b2 - b) / 10.0;
+            double fl = f.Flange * Math.Sqrt(1.0 + slope * slope) + 2.0;
+            lo += fl; hi -= fl;
+        }
+
+        private const double ArmFrom = 12.0; // bundan genis boslugu sac degil kol kapatir
+
+        /// <summary>
+        /// Limon iceride kaldiginda dikmeyi tasiyan yatay kol: boru dikmede ayni profilden, lamada dik sac.
+        /// I kesitte flans uclarinin arasindan gecip govdeye dayanir. Donus: kolun (dikmenin) alt kotu.
+        /// </summary>
+        private static double Arm(RailRunContext ctx, PostPlacement pp, HostFace f, double t, Point3 face, double gap, double lo, double hi, string tag)
+        {
+            double back = f != null ? f.WebDepth : 0.0;
+            if (f != null) BetweenFlanges(f, t, ref lo, ref hi);
+            double zc = (lo + hi) / 2.0;
+            Vector3 up = new Vector3(0, 0, 1);
+            bool tube = IsTubePost(ctx);
+            double h, w;
+            ProfileDimensionParser.Parse(ctx.PostProf, out h, out w);
+            bool turned = Math.Abs(w - ctx.LeafRun) > 0.1; // kolun eni dikmenin hat boyunca eni
+            double high = turned ? w : h;
+            if (tube && high <= hi - lo + 0.5)
+            {
+                double end = gap - (RailingHelpers.IsRound(ctx.PostProf) ? 0.0 : ctx.PostLat / 2.0); // boru dikmeye oyularak oturur
+                Point3 o = new Point3(face.X, face.Y, zc);
+                ctx.Result.Beams.Add(new BeamSpec
+                {
+                    Start = o + pp.Out * -back, End = o + pp.Out * end,
+                    Profile = ctx.PostProf, Material = ctx.PostMat, Name = "KORK_KOL", PartPrefix = ctx.PostPre, PartStartNumber = ctx.PostNo,
+                    AssemblyPrefix = ctx.AsmPrefix, AssemblyStartNumber = ctx.AsmStart, Class = ctx.PostCls,
+                    PlanePosition = BeamPlane.Middle, DepthPosition = BeamDepth.Middle, Rotation = turned ? ProfileRotation.Front : ProfileRotation.Top,
+                    CheckDir = pp.Run, CheckExtent = ctx.LeafRun, Role = BeamRole.RailingBracket, AssemblyGroup = ctx.AsmGroup, PartTag = tag
+                });
+                return zc - high / 2.0;
+            }
+            // Cift lamada sac iki lamanin arasina girer, tekte arkasina dayanir
+            bool between = ctx.Params.RailingPostStyle == RailingPostStyle.TwinFlatBar && ctx.LeafRun < ctx.LeafLat;
+            double thk = between ? Math.Max(4.0, ctx.Params.RailingTwinGap) : Math.Max(8.0, PlateThk(ctx.Params));
+            double half = Math.Min(60.0, (hi - lo) / 2.0), len = back + gap + (between ? ctx.PostLat / 2.0 : -ctx.PostLat / 2.0);
+            AddPlate(ctx, new Point3(face.X, face.Y, zc) + pp.Out * (len / 2.0 - back), pp.Out, len / 2.0, up, half, thk, "_KOL", tag);
+            return zc - half;
         }
 
         /// <summary>Yuz ile dikme arasindaki boslugu kapatan iki yatay sac.</summary>

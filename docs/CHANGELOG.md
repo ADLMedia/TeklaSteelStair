@@ -2,6 +2,18 @@
 
 All notable changes to **TeklaSteelStair** will be documented in this file.
 
+## [1.3.1] - 2026-12-26
+
+### Fixed
+- **Railing on stairs whose stringers sit under the treads (set in from the edge).** The automatic mount did not see such a stringer and hung the posts on two thin plates that met nothing between the flanges of an I-section. Existing railings change when the stair is modified; check them before issuing drawings.
+  - A horizontal arm of the post section now runs from the stringer web to the post, and the post ends at the arm. Flat bar posts get an upright plate instead.
+  - Posts are evenly spaced; they were 750 and 1000 mm by turns.
+  - The bottom post moves in until the stringer end is high enough for its arm or plate.
+- Side-mounted posts at a landing stand where the handrail bends, and the mid rails bend at the same post. No short rail pieces are left beside it.
+- Mid rails on a landing keep the same distance below the handrail as on the flight, up to a lowest gap of 500 mm.
+- Side plates on I-section stringers are welded; the web is out of reach for bolts through the flange tips.
+- Real widths and heights of IPE, HEA, HEB, UPN and UPE sections are used. They were estimated (UPN200 as 100 instead of 75 mm wide), which left gaps at mounts and supports.
+
 ## [1.3.0] - 2026-12-26
 
 ### Added

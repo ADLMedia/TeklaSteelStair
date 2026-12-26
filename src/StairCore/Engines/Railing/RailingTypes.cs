@@ -28,6 +28,7 @@ namespace StairCore.Engines.Railing
         public List<HostFace> Hosts;
         public double Lateral;         // kol ekseninden korkuluk eksenine
         public List<SZ> TopLine;       // ust kupeste ekseni
+        public bool OnInsetStringer; // limon iceride: dikme basamaga degil kolla limona baglanir
         public bool Standalone;        // merdivensiz korkuluk: altinda model parcasi yok, doseme kenari secilen hattir
         public bool Closed;            // hat basladigi dikmede biter
         public double Floor;           // ayak kotu ile bitmis doseme arasindaki kaplama
@@ -119,11 +120,28 @@ namespace StairCore.Engines.Railing
             return best;
         }
 
-        public static RailingMountType ResolveFlightMount(StairParameters p, double stringerFace, bool hollow)
+        /// <summary>Limon basamak kenarindan iceride ama kolla erisilecek uzaklikta mi?</summary>
+        public static bool StringerInset(StairParameters p, StairLayoutPlan plan, List<HostFace> hosts, int side)
+        {
+            foreach (FlightSegment fl in plan.Flights)
+            {
+                Vector3 n = fl.DirY * side;
+                Point3 mid = fl.ToWorld(fl.RunLength / 2.0, 0, 0);
+                foreach (HostFace f in hosts)
+                {
+                    if (!f.IsStringer || MountHosts.Dot(f.Normal, n) < 0.999) continue;
+                    double inset = p.StairWidth / 2.0 - MountHosts.Dot(f.Origin - mid, n), lo, hi;
+                    if (inset >= 5.0 && inset <= 210.0 && f.ZRange(MountHosts.Dot(mid - f.Origin, f.Along), out lo, out hi)) return true;
+                }
+            }
+            return false;
+        }
+
+        public static RailingMountType ResolveFlightMount(StairParameters p, double stringerFace, bool hollow, bool inset)
         {
             if (p.RailingMountType != RailingMountType.AutoByStringer) return p.RailingMountType;
             if (p.StringerType == StringerType.PlateStraight) return RailingMountType.TopWelded;
-            if (stringerFace < 1.0) return RailingMountType.TreadSideMounted;
+            if (stringerFace < 1.0) return inset ? RailingMountType.SideWelded : RailingMountType.TreadSideMounted;
             return hollow ? RailingMountType.SideWelded : RailingMountType.SideBoltedPlate;
         }
 

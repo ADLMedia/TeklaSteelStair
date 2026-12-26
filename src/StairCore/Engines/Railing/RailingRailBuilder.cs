@@ -31,6 +31,38 @@ namespace StairCore.Engines.Railing
             return z + ctx.Floor + (kick ? KickTop(p) : 0.0);
         }
 
+        /// <summary>
+        /// Kirilma dikmenin hemen yanindaysa dikmeye alinir: iki yandaki kayit duz gelir, arada kisa parca kalmaz.
+        /// Dikmeden kesintisiz gecen kayitta (yuze kaynakli, ince cubuk) uygulanmaz.
+        /// </summary>
+        private static List<SZ> Ease(RailRunContext ctx, List<SZ> line)
+        {
+            if (ctx.Posts == null || Through(ctx)) return line;
+            var o = new List<SZ>(line);
+            for (int i = 1; i < o.Count - 1; i++)
+            {
+                SZ a = o[i - 1], k = o[i], b = o[i + 1];
+                if (k.S - a.S < 0.5 || b.S - k.S < 0.5) continue;
+                foreach (PostPlacement pp in ctx.Posts)
+                {
+                    double d = Math.Abs(pp.S - k.S);
+                    if (d < 0.5 || d > 150.0 || pp.S <= a.S + 1.0 || pp.S >= b.S - 1.0) continue;
+                    if (ctx.Path.HasCornerBetween(Math.Min(pp.S, k.S) - 1.0, Math.Max(pp.S, k.S) + 1.0)) continue;
+                    o[i] = new SZ(pp.S, k.Z + (k.Z - a.Z) / (k.S - a.S) * (pp.S - k.S));
+                    o.Insert(i + 1, new SZ(pp.S, k.Z + (b.Z - k.Z) / (b.S - k.S) * (pp.S - k.S)));
+                    i++;
+                    break;
+                }
+            }
+            return o;
+        }
+
+        private static bool Through(RailRunContext ctx)
+        {
+            return Math.Abs(HasBalusters(ctx.Params) ? 0.0 : RailingHelpers.FaceShift(ctx, ctx.MidRailW)) > 1.0
+                || (ctx.Params.RailingRailMountStyle == RailingRailMountStyle.TopOverPost && ctx.MidRailW <= 16.0 && ctx.MidRailH <= 16.0);
+        }
+
         /// <summary>Alt kayit ekseni.</summary>
         public static double BottomAxis(RailRunContext ctx, bool landing)
         {
@@ -39,7 +71,7 @@ namespace StairCore.Engines.Railing
             return Math.Max(c + ctx.Floor, Clear(ctx, landing) + 10.0) + ctx.MidRailH / 2.0;
         }
 
-        public static List<SZ> BottomLine(RailRunContext ctx) { return ctx.Path.Line(BottomAxis(ctx, false), BottomAxis(ctx, true)); }
+        public static List<SZ> BottomLine(RailRunContext ctx) { return Ease(ctx, ctx.Path.Line(BottomAxis(ctx, false), BottomAxis(ctx, true))); }
 
         /// <summary>Ara kayit eksenleri: elle verilen kotlar ya da alt sinir ile kupeste arasinda esit.</summary>
         public static List<List<SZ>> MidLines(RailRunContext ctx)
@@ -51,17 +83,22 @@ namespace StairCore.Engines.Railing
             if (manual.Count > 0)
             {
                 manual.Sort();
-                foreach (double h in manual) if (h >= 10.0) lines.Add(ctx.Path.Line(h + ctx.Floor, h + ctx.Floor));
+                foreach (double h in manual) if (h >= 10.0) lines.Add(Ease(ctx, ctx.Path.Line(h + ctx.Floor, h + ctx.Floor)));
                 return lines;
             }
             int n = Math.Max(0, Math.Min(8, p.RailingMidRailCount));
             bool bot = HasBottomRail(p);
             double lf = bot ? BottomAxis(ctx, false) : Clear(ctx, false), ll = bot ? BottomAxis(ctx, true) : Clear(ctx, true);
             double tf = ctx.FlightHeight - ctx.TopRailH / 2.0, tl = ctx.LandingHeight - ctx.TopRailH / 2.0;
+            bool sameUsed = false;
             for (int k = 1; k <= n; k++)
             {
                 double f = (double)k / (n + 1);
-                lines.Add(ctx.Path.Line(lf + f * (tf - lf), ll + f * (tl - ll)));
+                double hf = lf + f * (tf - lf), hl = ll + f * (tl - ll);
+                // Kupesteyle ayni aralikta giderse butun kayitlar ayni dikmede kirilir; sahanlikta en alttaki bosluk 500 mm'yi gecmez
+                double same = tl - (tf - hf);
+                if (same - (k == 1 ? ll : 0.0) <= 500.0 || k > 1 && lines.Count > 0 && sameUsed) { hl = same; sameUsed = true; }
+                lines.Add(Ease(ctx, ctx.Path.Line(hf, hl)));
             }
             return lines;
         }
@@ -160,9 +197,7 @@ namespace StairCore.Engines.Railing
         private static void Lower(RailRunContext ctx, List<SZ> line, BeamRole role)
         {
             double shift = HasBalusters(ctx.Params) ? 0.0 : RailingHelpers.FaceShift(ctx, ctx.MidRailW); // parmaklikli korkulukta kayitlar dikme ekseninde
-            // Ince cubuk/halat dikmeden gecer, boru dikmeler arasinda kesilir
-            bool through = Math.Abs(shift) > 1.0
-                || (ctx.Params.RailingRailMountStyle == RailingRailMountStyle.TopOverPost && ctx.MidRailW <= 16.0 && ctx.MidRailH <= 16.0);
+            bool through = Through(ctx); // ince cubuk/halat dikmeden gecer, boru dikmeler arasinda kesilir
             double half = ctx.PostRun / 2.0;
             int n = ctx.Posts.Count;
             for (int i = 0; i < n - 1; i++)

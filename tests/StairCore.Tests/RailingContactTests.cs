@@ -81,6 +81,122 @@ namespace StairCore.Tests
             return new Box { Name = b.Role + "", Lo = new[] { Math.Min(s.X, e.X) - ex, Math.Min(s.Y, e.Y) - ey, s.Z + z }, Hi = new[] { Math.Max(s.X, e.X) + ex, Math.Max(s.Y, e.Y) + ey, s.Z + z + h } };
         }
 
+        private static Box ArmBox(BeamSpec b)
+        {
+            double h, w; ProfileDimensionParser.Parse(b.Profile, out h, out w);
+            double side = b.CheckExtent, up = Math.Abs(side - w) < 0.1 ? h : w, ex = Math.Abs(b.CheckDir.X) * side / 2, ey = Math.Abs(b.CheckDir.Y) * side / 2;
+            return new Box { Name = b.Name, Lo = new[] { Math.Min(b.Start.X, b.End.X) - ex, Math.Min(b.Start.Y, b.End.Y) - ey, b.Start.Z - up / 2 }, Hi = new[] { Math.Max(b.Start.X, b.End.X) + ex, Math.Max(b.Start.Y, b.End.Y) + ey, b.Start.Z + up / 2 } };
+        }
+
+        /// <summary>Stringers under the treads, 90-180 mm inside the edge: the case where the posts used to hang on two thin plates.</summary>
+        private static IEnumerable<StairParameters> InsetCases()
+        {
+            foreach (StairLayoutType layout in Enum.GetValues(typeof(StairLayoutType)))
+                foreach (string str in new[] { "IPE120", "IPE200", "HEA160", "P200*100*4" })
+                    foreach (double inset in new[] { 110.0, 150.0, 180.0 })
+                        foreach (string post in new[] { "P40*40*3", "D42.4*3.2", "P60*40*3", "PL12*50" })
+                            foreach (TreadType tread in new[] { TreadType.FramedWithStiffeners, TreadType.UBentPlate })
+                                foreach (RailingTransitionMode tr in Enum.GetValues(typeof(RailingTransitionMode)))
+                                    yield return new StairParameters
+                                    {
+                                        LayoutType = layout, StringerType = StringerType.Dualcoque, SupportType = SupportType.SeatGussetPlate, StringerProfile = str, StringerEdgeOffset = inset, TreadType = tread,
+                                        PickedVerticalRise = 4200, FirstFlightRisers = 8, LandingLength = 1200, FlightGap = 300, RailingLeftConfig = RailingSideConfig.FullGuardrail, RailingRightConfig = RailingSideConfig.FullGuardrail,
+                                        RailingPostProfile = post, RailingTransitionMode = tr, RailingLandingHeight = 1050, RailingMaxPostSpacing = 1100
+                                    };
+        }
+
+        private static string InsetKey(StairParameters p) { return p.LayoutType + "/" + p.StringerProfile + "/" + p.StringerEdgeOffset + "/" + p.RailingPostProfile + "/" + p.TreadType + "/" + p.RailingTransitionMode; }
+
+        private static void InsetSweep(Func<StairParameters, StairGeometryResult, IEnumerable<string>> check)
+        {
+            var bad = new List<string>(); int n = 0;
+            System.Threading.Tasks.Parallel.ForEach(InsetCases(), p =>
+            {
+                StairGeometryResult r = StairGeometryEngine.Build(p);
+                string s = !r.Success ? string.Join(";", r.Errors) : check(p, r).FirstOrDefault();
+                lock (bad) { n++; if (s != null) bad.Add(InsetKey(p) + ": " + s); }
+            });
+            bad.Sort(StringComparer.Ordinal);
+            Assert.True(bad.Count == 0, bad.Count + " of " + n + " stairs\n" + string.Join("\n", bad.Take(25)));
+        }
+
+        [Fact]
+        public void InsetStringer_CarriesEveryPostWithARealArm()
+        {
+            InsetSweep((p, r) =>
+            {
+                var res = r.Warnings.Where(w => w.Contains("bağlanacak parça")).ToList();
+                double sh, sb, web, flange; bool rolled = ProfileDimensionParser.TryRolled(p.StringerProfile, out sh, out sb, out web, out flange);
+                if (!rolled) { ProfileDimensionParser.Parse(p.StringerProfile, out sh, out sb); web = sb; }
+                List<BeamSpec> stringers = r.Beams.Where(b => b.Role == BeamRole.Stringer).ToList();
+                foreach (BeamSpec post in r.Beams.Where(b => b.Role == BeamRole.RailingPost))
+                {
+                    Box q = PostBox(post);
+                    Vector3 across = new Vector3(-post.CheckDir.Y, post.CheckDir.X, 0);
+                    var arms = r.Beams.Where(b => b.Name == "KORK_KOL").Select(b => new { b.Start, b.End, Box = ArmBox(b) })
+                        .Concat(r.Plates.Where(x => x.Name.EndsWith("_KOL")).Select(x => new { Start = Mid(x.Points[0], x.Points[3]), End = Mid(x.Points[1], x.Points[2]), Box = PlateBox(x) }))
+                        .Where(a => a.Box.Vol(q, 0) > -1 && a.Box.Vol(q, 1) > -1 && a.Box.Vol(q, 2) > -1).ToList();
+                    if (arms.Count == 0) { res.Add(post.PartTag + " has no arm"); continue; }
+                    if (Math.Abs(arms[0].Box.Lo[2] - q.Lo[2]) > 0.5) res.Add(post.PartTag + " does not end at its arm");
+                    // The arm must meet the web (or the box wall), between the flanges
+                    bool ok = stringers.Any(b =>
+                    {
+                        Vector3 d = b.End - b.Start; double hl = Math.Sqrt(d.X * d.X + d.Y * d.Y); if (hl < 1) return false;
+                        Point3 s = arms[0].Start; double t = ((s.X - b.Start.X) * d.X + (s.Y - b.Start.Y) * d.Y) / hl / hl;
+                        double off = Math.Abs((s.X - b.Start.X) * d.Y - (s.Y - b.Start.Y) * d.X) / hl;
+                        if (t < -0.2 || t > 1.2 || Math.Abs(off - web / 2) > 0.5) return false;
+                        double axis = b.Start.Z + d.Z * t, k = d.Length / hl, half = (arms[0].Box.Hi[2] - arms[0].Box.Lo[2]) / 2;
+                        double c = b.DepthPosition == BeamDepth.Behind ? axis - sh / 2 * k : b.DepthPosition == BeamDepth.Front ? axis + sh / 2 * k : axis;
+                        return Math.Abs(s.Z - c) + half <= sh / 2 * k + 1.0;
+                    });
+                    if (!ok) res.Add(post.PartTag + " arm misses the stringer web");
+                }
+                return res;
+            });
+        }
+
+        [Fact]
+        public void InsetStringer_BoltedAndBracketPlatesAreNotSlivers()
+        {
+            InsetSweep((p, r0) =>
+            {
+                var res = new List<string>();
+                if (p.RailingTransitionMode != RailingTransitionMode.SlopeIntersection || p.RailingPostProfile == "P60*40*3") return res; // same feet
+                foreach (RailingMountType m in new[] { RailingMountType.SideBoltedPlate, RailingMountType.SideBracketAngle, RailingMountType.SideStandoffBracket })
+                {
+                    p.RailingMountType = m;
+                    StairGeometryResult r = StairGeometryEngine.Build(p);
+                    foreach (Box b in r.Plates.Where(x => x.PartTag != null && x.PartTag.StartsWith("RL_MNT_")).Select(PlateBox))
+                        if (b.Hi[2] - b.Lo[2] < 38) res.Add(m + " " + b.Name + " is only " + (b.Hi[2] - b.Lo[2]).ToString("0") + " high");
+                }
+                return res;
+            });
+        }
+
+        [Fact]
+        public void InsetStringer_PostsAreEvenlySpaced_AndRailsAreNotChopped()
+        {
+            InsetSweep((p, r) =>
+            {
+                var res = new List<string>();
+                foreach (string side in new[] { "L", "R" })
+                {
+                    List<BeamSpec> posts = r.Beams.Where(b => b.Role == BeamRole.RailingPost && b.PartTag.StartsWith("RL_POST_" + side + "_")).ToList();
+                    if (p.LayoutType == StairLayoutType.Straight)
+                    {
+                        var gaps = posts.Zip(posts.Skip(1), (a, b) => b.Start.X - a.Start.X).ToList();
+                        if (gaps.Max() - gaps.Min() > 1 || gaps.Max() > 1101) res.Add(side + " bays " + string.Join(" ", gaps.Select(g => g.ToString("0"))));
+                    }
+                }
+                if (p.LayoutType == StairLayoutType.StraightWithLanding && p.RailingTransitionMode != RailingTransitionMode.VerticalGooseneck)
+                    foreach (BeamSpec b in r.Beams.Where(x => x.Role == BeamRole.RailingMidRail))
+                        if (b.Start.DistanceTo(b.End) < 200) res.Add("mid rail piece of " + b.Start.DistanceTo(b.End).ToString("0"));
+                return res;
+            });
+        }
+
+        private static Point3 Mid(Point3 a, Point3 b) { return a + (b - a) * 0.5; }
+
         private static bool IsFrame(BeamSpec b) { return b.Role >= BeamRole.TreadFront && b.Role <= BeamRole.LandingStiffener || b.Role == BeamRole.Generic; }
 
         [Fact]
@@ -95,7 +211,7 @@ namespace StairCore.Tests
             Sweep((p, r) =>
             {
                 List<Box> hosts = r.Plates.Where(x => x.Name != "TEKMELIK" && x.Name != "CAM_KLIPS" && x.Name != "PANEL_KULAK").Select(PlateBox)
-                    .Concat(r.Beams.Where(IsFrame).Select(FrameBox).Where(x => x != null)).ToList();
+                    .Concat(r.Beams.Where(IsFrame).Select(FrameBox).Where(x => x != null)).Concat(r.Beams.Where(b => b.Name == "KORK_KOL").Select(ArmBox)).ToList();
                 var res = new List<string>();
                 foreach (Box q in r.Beams.Where(b => b.Role == BeamRole.RailingPost).Select(PostBox))
                 {

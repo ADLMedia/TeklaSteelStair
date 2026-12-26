@@ -26,7 +26,7 @@ namespace StairCore.Tests
         [InlineData("RHS100*50*4", 100, 50)]
         [InlineData("RHS200*100*6", 200, 100)]
         [InlineData("FL40*5", 40, 5)]
-        [InlineData("HEA200", 200, 200)]
+        [InlineData("HEA200", 190, 200)]
         public void ProfileParser_Works(string prof, double h, double w)
         {
             double ph, pw;
