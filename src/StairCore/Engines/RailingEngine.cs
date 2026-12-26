@@ -55,7 +55,8 @@ namespace StairCore.Engines
             RailRunContext probe = CreateContext(p, plan, res, key);
             bool hollow;
             double face = RailingHelpers.StringerFace(p, plan, hosts, side, out hollow);
-            RailingMountType flight = RailingHelpers.ResolveFlightMount(p, face, hollow);
+            bool inset = face < p.StairWidth / 2.0 - 5.0 && RailingHelpers.StringerInset(p, plan, hosts, side);
+            RailingMountType flight = RailingHelpers.ResolveFlightMount(p, face, hollow, inset);
             if (p.RailingInfill == RailingInfillType.StepMountedBalusters && RailingHelpers.IsSideMount(flight) && !wall)
             {
                 if (p.RailingMountType != RailingMountType.AutoByStringer) Warn(res, "Basamağa dikilen parmaklıkta dikmeler de basamağın üstüne oturur; yandan bağlantı kullanılmadı.");
@@ -69,6 +70,7 @@ namespace StairCore.Engines
             }
             double halfW = p.StairWidth / 2.0;
             double lat = wall ? halfW : Lateral(p, probe, flight, face);
+            if (inset && !wall && flight == RailingMountType.SideWelded) lat += 5.0; // dikme basamagin yanindan gecer, ona degmez
 
             // Dar kovada iki ic korkuluk yan yana sigmiyorsa dikmeler basamagin ustune alinir
             if (!wall && !topOnly && plan.Landing != null && plan.Landing.Is180 && side == plan.Landing.TurnSign)
@@ -98,6 +100,7 @@ namespace StairCore.Engines
                 ctx.Lateral = lat;
                 ctx.FlightMount = flight;
                 ctx.LandingMount = land;
+                ctx.OnInsetStringer = inset && flight == RailingMountType.SideWelded;
                 ctx.Path.JumpInset = Math.Max(probe.PostRun, RailingHelpers.IsSideMount(flight) ? p.RailingMountPlateWidth : p.RailingMountPlateLength) / 2.0 + 15.0;
                 ctx.TopLine = ctx.Path.Line(ctx.FlightHeight - ctx.TopRailH / 2.0, ctx.LandingHeight - ctx.TopRailH / 2.0);
                 ctx.Posts = RailingPostPlanner.Plan(ctx, wall);

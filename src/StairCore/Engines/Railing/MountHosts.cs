@@ -12,6 +12,8 @@ namespace StairCore.Engines.Railing
         public string Tag;
         public bool IsStringer;
         public bool IsHollow;              // kapali profil: civata sikilamaz, plaka kaynaklanir
+        public double WebDepth;            // I kesitte flans ucundan govdeye; yan yuz yalniz flans uclaridir
+        public double Flange;              // I kesitte flans kalinligi
         public Vector3 Normal;             // yuzun disa bakan yatay normali
         public Vector3 Along;              // yuz boyunca yatay yon
         public Point3 Origin;              // yuz uzerinde bir nokta
@@ -100,6 +102,10 @@ namespace StairCore.Engines.Railing
                 Vector3 u = Vector3.Cross(d, l);
                 double h, w;
                 RailingHelpers.VerticalAndSide(b.Profile, b.Rotation, out h, out w);
+                double rh, rb, web = 0, flange = 0;
+                bool iSection = str && (b.Rotation == ProfileRotation.Top || b.Rotation == ProfileRotation.Below)
+                    && (b.Profile.Trim().ToUpperInvariant().StartsWith("IPE") || b.Profile.Trim().ToUpperInvariant().StartsWith("HE"))
+                    && ProfileDimensionParser.TryRolled(b.Profile, out rh, out rb, out web, out flange);
                 double cu = b.DepthPosition == BeamDepth.Behind ? -h / 2.0 : (b.DepthPosition == BeamDepth.Front ? h / 2.0 : 0.0);
                 double cl = b.PlanePosition == BeamPlane.Left ? w / 2.0 : (b.PlanePosition == BeamPlane.Right ? -w / 2.0 : 0.0);
                 foreach (int sgn in new[] { 1, -1 })
@@ -107,7 +113,7 @@ namespace StairCore.Engines.Railing
                     Vector3 nn = l * sgn, al = new Vector3(-nn.Y, nn.X, 0);
                     Vector3 side = l * (cl + sgn * w / 2.0);
                     Point3 o = b.Start + side;
-                    var f = new HostFace { Tag = b.PartTag, IsStringer = str, IsHollow = IsHollowProfile(b.Profile), Normal = nn, Along = al, Origin = o };
+                    var f = new HostFace { Tag = b.PartTag, IsStringer = str, IsHollow = IsHollowProfile(b.Profile) || iSection, WebDepth = iSection ? (w - web) / 2.0 : 0.0, Flange = iSection ? flange : 0.0, Normal = nn, Along = al, Origin = o };
                     foreach (int k in new[] { 0, 1, 2, 3 })
                     {
                         bool atEnd = k == 1 || k == 2;
