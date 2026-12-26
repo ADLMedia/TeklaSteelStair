@@ -14,7 +14,6 @@ namespace StairProPlugin.UI
             switch (presetIndex)
             {
                 case 0: // EN ISO 14122-3 Endustriyel Boru Korkuluk
-                    m["RlLeftMode"] = "1"; m["RlRightMode"] = "1";
                     m["RailFlightH"] = "950"; m["RailLandH"] = "1100"; m["RlTransMode"] = "0";
                     m["RlPostStyle"] = "0"; m["RlSpcMode"] = "0"; m["RailPostSpc"] = "1200";
                     m["RlStartOff"] = "60"; m["RlEndOff"] = "60";
@@ -28,7 +27,6 @@ namespace StairProPlugin.UI
                     break;
 
                 case 1: // Modern Kutu Profil + Dikey Parmaklik (Bina/Ofis)
-                    m["RlLeftMode"] = "1"; m["RlRightMode"] = "1";
                     m["RailFlightH"] = "950"; m["RailLandH"] = "1050"; m["RlTransMode"] = "1";
                     m["RlPostStyle"] = "0"; m["RlSpcMode"] = "0"; m["RailPostSpc"] = "1100";
                     m["RlStartOff"] = "60"; m["RlEndOff"] = "60";
@@ -41,7 +39,6 @@ namespace StairProPlugin.UI
                     break;
 
                 case 2: // Cift Lama Dikme + Cam Panel (Mimari)
-                    m["RlLeftMode"] = "1"; m["RlRightMode"] = "1";
                     m["RailFlightH"] = "950"; m["RailLandH"] = "1100"; m["RlTransMode"] = "0";
                     m["RlPostStyle"] = "1"; m["RlTwinGap"] = "20"; m["RlSpcMode"] = "0"; m["RailPostSpc"] = "1200";
                     m["RlStartOff"] = "80"; m["RlEndOff"] = "80";
@@ -55,7 +52,6 @@ namespace StairProPlugin.UI
                     break;
 
                 case 3: // Lama Dikme + Yatay Cubuk / Halat + Ofset Tutunma
-                    m["RlLeftMode"] = "1"; m["RlRightMode"] = "1";
                     m["RailFlightH"] = "950"; m["RailLandH"] = "1050"; m["RlTransMode"] = "0";
                     m["RlPostStyle"] = "0"; m["RlSpcMode"] = "2"; m["RlEveryNTrd"] = "3";
                     m["RlStartOff"] = "60"; m["RlEndOff"] = "60";
@@ -68,7 +64,6 @@ namespace StairProPlugin.UI
                     break;
 
                 case 4: // Endustriyel Hasir Tel / Perfore Sac Kaset
-                    m["RlLeftMode"] = "1"; m["RlRightMode"] = "1";
                     m["RailFlightH"] = "950"; m["RailLandH"] = "1100"; m["RlTransMode"] = "1";
                     m["RlPostStyle"] = "0"; m["RlSpcMode"] = "0"; m["RailPostSpc"] = "1300";
                     m["RlStartOff"] = "60"; m["RlEndOff"] = "60";
