@@ -20,6 +20,9 @@ namespace StairCore.Engines
         public bool IsBottomFlight;
         public bool IsTopFlight;
 
+        /// <summary>Mevcut dosemenin (dunya Z = 0) kol yerel kotu; yalniz alt kolda anlamli.</summary>
+        public double FloorZ { get { return IsBottomFlight ? -Origin.Z : 0.0; } }
+
         public double RunLength { get { return TreadCount * Going; } }
 
         public Point3 ToWorld(double xLocal, double yLocal, double zLocal)
@@ -52,6 +55,8 @@ namespace StairCore.Engines
         public double TopZ;
         public Point3 Pivot;
         public Point3 Centroid;
+        public Point3 FrontOuter; // Basamagin cikista ilk basilan (on) kenarinin dis ucu; on kenar = Pivot -> FrontOuter
+        public Point3 BackOuter;  // Arka kenarin dis ucu
         public List<Point3> Polygon = new List<Point3>(); // 3 veya 4 kose (duzgun disbukey)
         public double SectorAngleDeg;
     }
@@ -68,12 +73,27 @@ namespace StairCore.Engines
 
     public static class LayoutEngine
     {
+        /// <summary>Secilen merdiven tipinin geometrik olarak kurulabildigi en az riht adedi.</summary>
+        public static int MinRiserCount(StairLayoutType layout)
+        {
+            switch (layout)
+            {
+                case StairLayoutType.Straight: return 2;
+                case StairLayoutType.Turn90Winder3Right:
+                case StairLayoutType.Turn90Winder3Left: return 4;
+                case StairLayoutType.Turn90Winder4Right:
+                case StairLayoutType.Turn90Winder4Left: return 5;
+                default: return 4; // 2 + 2 riht
+            }
+        }
+
         public static StairLayoutPlan Compute(StairParameters p, RiserResult r)
         {
             var plan = new StairLayoutPlan { RiserInfo = r };
             double W = p.StairWidth;
             double G = r.ActualGoing;
             double h = r.RiserHeight;
+            double e0 = r.FirstRiserExtra; // alt kolun basamaklari dosemeden bu kadar yukari kayar; zemin Z = 0 kalir
             int N = r.RiserCount;
 
             if (p.LayoutType == StairLayoutType.Straight)
@@ -82,7 +102,7 @@ namespace StairCore.Engines
                 plan.Flights.Add(new FlightSegment
                 {
                     Index = 0,
-                    Origin = new Point3(0, 0, 0),
+                    Origin = new Point3(0, 0, e0),
                     DirX = new Vector3(1, 0, 0),
                     DirY = new Vector3(0, 1, 0),
                     RiserCount = N,
@@ -108,11 +128,11 @@ namespace StairCore.Engines
                 int t2s = p.IncludeTopTread ? n2s : Math.Max(1, n2s - 1);
                 double xL0 = t1s * G;
                 double xL1 = xL0 + Math.Max(1.0, p.LandingLength);
-                double zL = n1s * h;
+                double zL = e0 + n1s * h;
 
                 plan.Flights.Add(new FlightSegment
                 {
-                    Index = 0, Origin = new Point3(0, 0, 0),
+                    Index = 0, Origin = new Point3(0, 0, e0),
                     DirX = new Vector3(1, 0, 0), DirY = new Vector3(0, 1, 0),
                     RiserCount = n1s, TreadCount = t1s, FirstGlobalStepIndex = 0,
                     Going = G, RiserHeight = h, Width = W,
@@ -163,12 +183,12 @@ namespace StairCore.Engines
                 int t2 = p.IncludeTopTread ? n2 : Math.Max(1, n2 - 1);
                 double xLand0 = t1 * G;
                 double landLen = Math.Max(1.0, p.LandingLength);
-                double zLand = n1 * h;
+                double zLand = e0 + n1 * h;
 
                 plan.Flights.Add(new FlightSegment
                 {
                     Index = 0,
-                    Origin = new Point3(0, 0, 0),
+                    Origin = new Point3(0, 0, e0),
                     DirX = new Vector3(1, 0, 0),
                     DirY = new Vector3(0, 1, 0),
                     RiserCount = n1,
@@ -235,10 +255,11 @@ namespace StairCore.Engines
             if (is90Winder)
             {
                 int wCount = (p.LayoutType == StairLayoutType.Turn90Winder4Right || p.LayoutType == StairLayoutType.Turn90Winder4Left) ? 4 : 3;
-                int maxN1 = Math.Max(1, N - wCount - 1);
+                int maxN1 = Math.Max(1, N - wCount);
                 int n1 = Clamp(p.FirstFlightRisers, 1, maxN1);
                 int t1 = Math.Max(0, n1 - 1);
-                int n2 = Math.Max(1, N - n1 - wCount);
+                // Ilk doner basamak 1. kolun son rihtini kullanir: donusten sonra N - (n1 + wCount - 1) riht kalir
+                int n2 = Math.Max(1, N - n1 - wCount + 1);
                 int t2 = p.IncludeTopTread ? n2 : Math.Max(0, n2 - 1);
                 double xBox0 = t1 * G;
                 double xBox1 = xBox0 + W;
@@ -250,7 +271,7 @@ namespace StairCore.Engines
                     plan.Flights.Add(new FlightSegment
                     {
                         Index = 0,
-                        Origin = new Point3(0, 0, 0),
+                        Origin = new Point3(0, 0, e0),
                         DirX = new Vector3(1, 0, 0),
                         DirY = new Vector3(0, 1, 0),
                         RiserCount = n1,
@@ -268,13 +289,13 @@ namespace StairCore.Engines
                 double sectorDeg = 90.0 / wCount;
                 for (int k = 0; k < wCount; k++)
                 {
-                    double zTop = (n1 + k) * h;
+                    double zTop = e0 + (n1 + k) * h;
                     var ws = BuildWinderStep(t1 + k, zTop, xBox0, xBox1, y0, y1, turnSign, k, wCount, sectorDeg);
                     plan.Winders.Add(ws);
                 }
 
                 // 2. kol: kose karesinin cikis kenarindan turnSign * Y yonunde devam eder
-                double zAfterWinder = (n1 + wCount - 1) * h;
+                double zAfterWinder = e0 + (n1 + wCount - 1) * h;
                 Vector3 dir2X = new Vector3(0, turnSign, 0);
                 Vector3 dir2Y = new Vector3(-dir2X.Y, dir2X.X, 0);
                 if (t2 > 0)
@@ -315,12 +336,12 @@ namespace StairCore.Engines
                 double landDepth = Math.Max(1.0, p.LandingLength);
                 double xLand1 = xLand0 + landDepth;
                 double gap = Math.Max(0.0, p.FlightGap);
-                double zLand = n1 * h;
+                double zLand = e0 + n1 * h;
 
                 plan.Flights.Add(new FlightSegment
                 {
                     Index = 0,
-                    Origin = new Point3(0, 0, 0),
+                    Origin = new Point3(0, 0, e0),
                     DirX = new Vector3(1, 0, 0),
                     DirY = new Vector3(0, 1, 0),
                     RiserCount = n1,
@@ -505,6 +526,8 @@ namespace StairCore.Engines
                 GlobalStepIndex = globalIdx,
                 TopZ = topZ,
                 Pivot = pivot,
+                FrontOuter = pStart,
+                BackOuter = pEnd,
                 Centroid = centroid,
                 Polygon = poly,
                 SectorAngleDeg = sectorDeg

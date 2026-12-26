@@ -40,6 +40,7 @@
 - **Stringer Systems:** Monocoque (single central spine), Dualcoque (twin side channels/tubes), Straight Plate, and Sawtooth Plate with cranked miter or butt joints.
 - **Treads & Fabrication Control:** Framed treads with configurable stiffeners (vertical, horizontal, radial) or U-bent folded plates, Z-tolerance adjustments, and independent per-tread assembly options for shop fabrication.
 - **Ends, Columns, Plates & Bolts:** Top/bottom end profiles, optional support columns at mid-landing/top end/both, base/anchor plates with `BoltXYList` bolt grids (including selective bolt deletion), and shop/site weld definitions.
+- **First Riser (Screed Allowance):** For stairs erected before the screed: the first riser takes the screed thickness, the rest stay equal.
 - **Parametric Railing (`SteelStairPro` V2):** Handrail, posts (`RailingPostPlanner`), mounting styles (top weld, base plate, side plate, angle, standoff, tread-side), and infill options (rails, vertical pickets, panels).
 
 ---

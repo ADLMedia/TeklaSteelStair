@@ -107,7 +107,7 @@ namespace StairCore.Tests
             var resTwin = StairGeometryEngine.Build(pTwin);
 
             int twinCount = resTwin.Beams.Count(b => b.Role == BeamRole.RailingPost);
-            int spacers = resTwin.Beams.Count(b => b.Role == BeamRole.RailingBracket && b.Name.EndsWith("_TKZ"));
+            int spacers = resTwin.Plates.Count(b => b.Name.EndsWith("_TKZ"));
             Assert.Equal(singleCount * 2, twinCount);
             Assert.True(spacers >= singleCount * 2);
         }
@@ -135,7 +135,7 @@ namespace StairCore.Tests
             var pAng = BasePro(StairLayoutType.Straight);
             pAng.RailingMountType = RailingMountType.SideBracketAngle;
             var rAng = StairGeometryEngine.Build(pAng);
-            Assert.Contains(rAng.Beams, b => b.Role == BeamRole.RailingBracket && b.Name.EndsWith("_KS"));
+            Assert.Contains(rAng.Plates, b => b.Name.EndsWith("_KS"));
 
             var pCov = BasePro(StairLayoutType.Straight);
             pCov.RailingMountType = RailingMountType.TopBasePlate;
@@ -205,7 +205,7 @@ namespace StairCore.Tests
             Assert.True(rMesh.Success);
             Assert.Contains(rMesh.Beams, b => b.Role == BeamRole.RailingPanelFrame);
             Assert.Contains(rMesh.Plates, pl => pl.Name == "KASET_PANEL");
-            Assert.Contains(rMesh.Beams, b => b.Role == BeamRole.RailingBracket && b.Name == "PANEL_KULAK");
+            Assert.Contains(rMesh.Plates, b => b.Name == "PANEL_KULAK");
 
             var pGlass = BasePro(StairLayoutType.Straight);
             pGlass.RailingRightConfig = RailingSideConfig.None;
@@ -217,7 +217,7 @@ namespace StairCore.Tests
             var glassPlates = rGlass.Plates.Where(pl => pl.Name == "CAM_PANEL").ToList();
             Assert.True(glassPlates.Count >= 2);
             Assert.All(glassPlates, gp => { Assert.Equal(12.0, gp.Thickness, 4); Assert.Equal("GLASS", gp.Material); });
-            Assert.Equal(glassPlates.Count * 4, rGlass.Beams.Count(b => b.Name == "CAM_KLIPS"));
+            Assert.Equal(glassPlates.Count * 8, rGlass.Plates.Count(b => b.Name == "CAM_KLIPS")); // 4 clamps, two jaws each
         }
     }
 }

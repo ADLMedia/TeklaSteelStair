@@ -13,6 +13,7 @@ namespace StairProPlugin.Plugin
         [StructuresField("RiserCount")] public int RiserCount;
         [StructuresField("StairWidth")] public double StairWidth;
         [StructuresField("Going")] public double Going;
+        [StructuresField("FirstRiserAdd")] public double FirstRiserAdd;
         [StructuresField("AutoGoing")] public int AutoGoing;
         [StructuresField("TopTread")] public int TopTread;
         [StructuresField("FirstFlight")] public int FirstFlight;

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using StairCore.Engines;
 
 namespace StairCore.Models
 {
@@ -287,7 +288,7 @@ namespace StairCore.Models
         public double RailingSideOffset = 40.0;
         public double RailingPostDrop = 150.0;
         public double RailingMountPlateThickness = 10.0;
-        public double RailingMountPlateWidth = 100.0;
+        public double RailingMountPlateWidth = 120.0;
         public double RailingMountPlateLength = 160.0;
         public string RailingMountPlateMaterial = "S235JR";
         public string RailingMountPlateClass = "3";
@@ -298,7 +299,7 @@ namespace StairCore.Models
         public BoltCreationMode RailingBoltMode = BoltCreationMode.HolesOnly;
         public double RailingBoltDiameter = 12.0;
         public string RailingBoltDistX = "80";
-        public string RailingBoltDistY = "60";
+        public string RailingBoltDistY = "100";
         public string RailingBoltDeleteList = "";
 
         // Korkuluk V2.0 Profesyonel Genisletmeler (V1 icin tam izole varsayilanlar)
@@ -333,11 +334,17 @@ namespace StairCore.Models
         public bool RailingEndCapsEnabled = false;
 
         public int RailingBalustersPerStep = 2;
-        public string RailingPanelFrameProfile = "L25*25*3";
+        public string RailingPanelFrameProfile = "P25*25*2";
         public double RailingPanelThickness = 12.0;
         public string RailingPanelMaterial = "GLASS";
         public double RailingPanelGap = 25.0;
         public string RailingPanelClass = "12";
+
+        /// <summary>
+        /// Ilk rihta eklenen yukseklik: merdiven sap/beton dokulmeden kurulurken dokulecek kalinlik. Alt nokta mevcut dosemedir;
+        /// kalan yukseklik rihtlara esit bolunur. Negatif: ilk riht kisalir.
+        /// </summary>
+        public double FirstRiserExtra = 0.0;
 
         public List<string> Validate()
         {
@@ -360,6 +367,12 @@ namespace StairCore.Models
                 e.Add("Üst sahanlık boyu 0'dan büyük olmalıdır.");
             double rise = UseCustomElevations ? EndElevation - StartElevation : PickedVerticalRise;
             if (rise <= 0) e.Add("Toplam yükseklik farkı pozitif olmalıdır (bitiş kotu > başlangıç kotu).");
+            else
+            {
+                RiserResult r = RiserCalculator.Calculate(this);
+                if (r.RiserHeight < 50.0) e.Add("İlk rıhta eklenen yükseklik toplam kot farkı için çok büyük.");
+                else if (r.FirstRiserHeight < 20.0) e.Add("İlk rıht en az 20 mm kalmalıdır; eksi değeri küçültün.");
+            }
             return e;
         }
     }

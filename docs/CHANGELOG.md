@@ -2,6 +2,43 @@
 
 All notable changes to **TeklaSteelStair** will be documented in this file.
 
+## [1.1.0] - 2026-12-25
+
+### Added
+- **First riser (screed allowance), both plugins:** when the stair is erected before the screed is poured, enter its thickness on the Geometry tab. The lower point is the existing slab, stringers, base plates and columns stand on it, the first riser is higher by that amount and the remaining rise is divided equally. 0 (default) changes nothing.
+- **Side-Mounted (Welded, No Plate)** railing mount. "Automatic" uses it on box stringers, where bolts cannot be tightened.
+- A notice when a railing post has nothing behind it to connect to.
+
+### Changed
+- **SteelStairPro railing geometry rewritten. Existing railings change when the stair is modified; check them before issuing drawings.**
+  - Every post foot is placed against the part that really carries it (stringer, tread or landing edge). Side plates touch both the stringer and the post, base plates lie on the tread, and wider gaps are bridged with plates.
+  - Handrail, mid rails, balusters, panels and post heights share one height calculation. Rails are cut between posts and mitred at turns.
+  - Posts no longer stand at corners, across the flight/landing joint or in the next tread; posts on treads stand at mid-tread.
+  - U stairs: with a narrow well the inner railing moves onto the treads, with a wide well the landing edge is guarded.
+  - Bolts are created only where the plate and the part behind it can take them, with an edge distance of at least 1.2 hole diameters. Box sections are welded.
+  - On plate stringers with winders the railing is side-mounted; the flat top of the outer plate would cut through a sloping rail.
+  - Flat bar and rectangular sections are measured after creation and turned if their wide face points the wrong way.
+- New stairs start with a 120 mm wide railing plate, 100 mm vertical bolt spacing and P25*25*2 panel frames. The five railing presets were corrected.
+
+## [1.0.2] - 2026-12-25
+
+### Fixed
+- **Winder stairs (90° with 3 or 4 winders) were one tread short:** the last rise at the top was twice the normal height. The missing tread is now created. Existing winder stairs change when they are modified; check them before issuing drawings.
+- **Blank or invalid fields no longer stop the stair.** Empty profiles, materials, sizes and unselected lists get usable default values, so a stair appears and can be adjusted from the dialog. Points picked at the same level give a 3000 mm high stair with a notice, and picking the upper point first works too.
+- **Left and right stringers shared part tags (Dualcoque):** holes and bolts of one side's base plate, end plate or angle could go to the plate on the other side.
+- **Handrail on the second flight** started one rise too low after a mid-landing and was not parallel to the flight. It now follows the pitch line wherever the landing has room (straight landings and the outer side of turns). With a top tread at floor level the handrail now levels out at the last nosing.
+- **U-stair with the landing back left open:** the outer railing ran straight across both flights. It now ends at the back corner and starts again on the other side.
+- **Right-turn winders:** radial stiffeners lay on top of each other and the front lip of bent-plate treads was on the wrong edge.
+- **Deep landing frames:** the stringer was no longer parallel to the flight when the landing frame is more than one rise deeper than the tread. The slope is now kept and the tread supports reach the horizontal part.
+- **Sawtooth plate stringers:** some top end styles produced a self-crossing or zero-width outline.
+- **"Going from distance"** now accounts for the mid-landing length. Turning stairs use the entered going and say so.
+- Bolt and post spacings such as `62,5` are read as 62.5, not as 62 and 5.
+- Clearing a bolt delete list, post spacing list or mid-rail height list now stays cleared, and never takes over the list of another stair.
+
+### Changed
+- Landing and winder stairs with too few risers are refused with the required minimum instead of being built above floor level.
+- If Tekla cannot create some parts, the status line names their profile and material.
+
 ## [1.0.1] - 2026-12-22
 
 ### Fixed

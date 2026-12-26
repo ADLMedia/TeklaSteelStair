@@ -232,16 +232,20 @@ namespace StairCore.Tests
         }
 
         [Theory]
-        [InlineData(RailingMountType.AutoByStringer, true)]
+        [InlineData(RailingMountType.AutoByStringer, true)] // channel stringer: bolted side plate
         [InlineData(RailingMountType.TopWelded, false)]
         [InlineData(RailingMountType.TopBasePlate, true)]
         [InlineData(RailingMountType.SideBoltedPlate, true)]
         [InlineData(RailingMountType.SideStandoffBracket, true)]
-        [InlineData(RailingMountType.TreadSideMounted, true)]
+        [InlineData(RailingMountType.TreadSideMounted, false)]
+        [InlineData(RailingMountType.SideWelded, false)]
         public void AllMountTypes_And_BoltHoleDeletion(RailingMountType mount, bool expectsPlates)
         {
             var p = MakeBase(StairLayoutType.Straight);
             p.RailingMountType = mount;
+            p.StringerProfile = "UPN200"; // open section: a side plate can be bolted
+            p.TreadCoverEnabled = true;
+            p.TreadCoverThickness = 5;
             p.RailingBoltMode = BoltCreationMode.BoltsAndHoles;
             p.RailingBoltDistX = "80";
             p.RailingBoltDistY = "60";
@@ -346,6 +350,7 @@ namespace StairCore.Tests
         {
             var p = MakeBase(StairLayoutType.Turn90LandingRight);
             p.RailingMountType = RailingMountType.SideBoltedPlate;
+            p.StringerProfile = "UPN200"; // box sections are welded, not bolted
             p.RailingBoltMode = BoltCreationMode.BoltsAndHoles;
             p.StringerBottomConn = StringerBottomConnType.None;
             p.StringerTopConn = StringerTopConnType.None;

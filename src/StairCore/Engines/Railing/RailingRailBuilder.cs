@@ -6,526 +6,352 @@ using StairCore.Output;
 
 namespace StairCore.Engines.Railing
 {
-    /// <summary>
-    /// Ust kupeste, alt kayit, ara kayitlar (esit veya manuel kot listesi), ofsetli tutunma kupestesi (GrabRail),
-    /// sadece duvar kupestesi (WallHandrailOnly), 5 uc donusu (Kapali U-Donus dahil) ve uc tapalarini uretir.
-    /// </summary>
+    /// <summary>Kupeste, alt/ara kayitlar, tutunma ve duvar kupestesi, uc donusleri.</summary>
     internal static class RailingRailBuilder
     {
-        public static void EmitTopHandrail(RailRunContext ctx, List<RailNode> chain)
+        private static readonly Vector3 Up = new Vector3(0, 0, 1);
+
+        // ---- Ortak yukseklikler ----
+
+        public static bool HasBalusters(StairParameters p)
+        {
+            return p.RailingInfill == RailingInfillType.VerticalBalusters || p.RailingInfill == RailingInfillType.RailsAndBalusters;
+        }
+
+        public static bool HasBottomRail(StairParameters p) { return p.RailingBottomRailEnabled || HasBalusters(p); }
+
+        private static double KickTop(StairParameters p) { return Math.Max(0.0, p.RailingKickplateGap) + Math.Max(1.0, p.RailingKickplateHeight); }
+
+        /// <summary>Burun cizgisinin/dosemenin ustunde tekmelik ve yan sacin biten kotu.</summary>
+        public static double Clear(RailRunContext ctx, bool landing)
         {
             StairParameters p = ctx.Params;
-            double latShift = (p.RailingRailMountStyle == RailingRailMountStyle.FaceMountedInner || p.RailingRailMountStyle == RailingRailMountStyle.FaceMountedOuter)
-                ? RailingHelpers.GetRailLateralShift(ctx, ctx.SideSign)
-                : 0.0;
+            double z = RailingHelpers.PlateLift(p, landing ? 0.0 : ctx.Plan.RiserInfo.RiserHeight / Math.Max(1.0, ctx.Plan.RiserInfo.ActualGoing));
+            bool kick = p.RailingKickplateMode == RailingKickplateMode.AllFlightsAndLandings || (landing && p.RailingKickplateMode == RailingKickplateMode.LandingsOnly);
+            return z + (kick ? KickTop(p) : 0.0);
+        }
 
-            var baseTopPts = RailingPathBuilder.BuildElevatedRailPolyline(p, chain, -ctx.TopRailH * 0.5, latShift);
-            var topPts = ApplyEndReturnStyles(p, chain, baseTopPts, latShift);
+        /// <summary>Alt kayit ekseni.</summary>
+        public static double BottomAxis(RailRunContext ctx, bool landing)
+        {
+            StairParameters p = ctx.Params;
+            double c = Math.Max(20.0, p.RailingBottomRailEnabled ? p.RailingBottomRailClearance : 80.0);
+            return Math.Max(c, Clear(ctx, landing) + 10.0) + ctx.MidRailH / 2.0;
+        }
 
-            EmitRailChain(ctx, topPts, ctx.TopProf, ctx.TopMat, ctx.TopCls, ctx.TopName, ctx.TopPre, ctx.TopNo,
-                p.RailingTopRotation, BeamRole.RailingHandrail);
+        public static List<SZ> BottomLine(RailRunContext ctx) { return ctx.Path.Line(BottomAxis(ctx, false), BottomAxis(ctx, true)); }
 
-            // Duvara donus flansi
-            if (p.RailingStartEndStyle == RailingEndStyle.WallReturn && topPts.Count >= 2)
-                EmitWallFlangePlate(ctx, topPts[0], chain[0].OutNormal, "START");
-            if (p.RailingTopEndStyle == RailingEndStyle.WallReturn && topPts.Count >= 2)
-                EmitWallFlangePlate(ctx, topPts[topPts.Count - 1], chain[chain.Count - 1].OutNormal, "END");
-
-            // Opsiyonel uc tapalari (End Cap Plates)
-            if (p.RailingEndCapsEnabled && topPts.Count >= 2)
+        /// <summary>Ara kayit eksenleri: elle verilen kotlar ya da alt sinir ile kupeste arasinda esit.</summary>
+        public static List<List<SZ>> MidLines(RailRunContext ctx)
+        {
+            StairParameters p = ctx.Params;
+            var lines = new List<List<SZ>>();
+            if (p.RailingInfill != RailingInfillType.HorizontalRails && p.RailingInfill != RailingInfillType.RailsAndBalusters) return lines;
+            List<double> manual = RailingHelpers.ParseTeklaNumberList(p.RailingMidHeightsList);
+            if (manual.Count > 0)
             {
-                if (p.RailingStartEndStyle == RailingEndStyle.StraightCut || p.RailingStartEndStyle == RailingEndStyle.HorizontalExtension)
-                    EmitEndCapPlate(ctx, topPts[0], (topPts[1] - topPts[0]).Normalized(), ctx.TopRailH, ctx.TopRailW, "CAP_S");
-                if (p.RailingTopEndStyle == RailingEndStyle.StraightCut || p.RailingTopEndStyle == RailingEndStyle.HorizontalExtension)
-                    EmitEndCapPlate(ctx, topPts[topPts.Count - 1], (topPts[topPts.Count - 1] - topPts[topPts.Count - 2]).Normalized(), ctx.TopRailH, ctx.TopRailW, "CAP_E");
+                manual.Sort();
+                foreach (double h in manual) if (h >= 10.0) lines.Add(ctx.Path.Line(h, h));
+                return lines;
+            }
+            int n = Math.Max(0, Math.Min(8, p.RailingMidRailCount));
+            bool bot = HasBottomRail(p);
+            double lf = bot ? BottomAxis(ctx, false) : Clear(ctx, false), ll = bot ? BottomAxis(ctx, true) : Clear(ctx, true);
+            double tf = ctx.FlightHeight - ctx.TopRailH / 2.0, tl = ctx.LandingHeight - ctx.TopRailH / 2.0;
+            for (int k = 1; k <= n; k++)
+            {
+                double f = (double)k / (n + 1);
+                lines.Add(ctx.Path.Line(lf + f * (tf - lf), ll + f * (tl - ll)));
+            }
+            return lines;
+        }
+
+        /// <summary>Iki dikme arasi dolgu/ara kayit alabilir mi? Dusey sicrama ve dar kova donusu bos gecilir.</summary>
+        public static bool BayOpen(RailRunContext ctx, int i, List<SZ> line)
+        {
+            double a = ctx.Posts[i].S, b = ctx.Posts[i + 1].S;
+            return ctx.Path.IsGuarded(a, b) && !RailPath.HasJump(line, a, b);
+        }
+
+        // ---- Kupeste ----
+
+        public static void EmitTopHandrail(RailRunContext ctx)
+        {
+            StairParameters p = ctx.Params;
+            RailPath r = ctx.Path;
+            double half = ctx.PostRun / 2.0;
+            bool sCut = p.RailingStartEndStyle == RailingEndStyle.StraightCut, eCut = p.RailingTopEndStyle == RailingEndStyle.StraightCut;
+            bool butt = p.RailingRailMountStyle == RailingRailMountStyle.ButtBetweenPosts && ctx.Posts.Count > 1;
+
+            List<Point3> pts = r.Polyline(ctx.TopLine, sCut && !butt ? r.A - half : r.A, eCut && !butt ? r.B + half : r.B, 0, 0);
+            var first = new List<Point3>(); var last = new List<Point3>();
+            double foot = ctx.FlightMount == RailingMountType.TopWelded || ctx.FlightMount == RailingMountType.TopBasePlate ? 100.0 : 60.0;
+            Ends(p, pts, half, r.OutAt(r.A), r.OutAt(r.B), ZFloor(ctx, r.A) + foot, ZFloor(ctx, r.B) + foot, 100.0, first, last);
+
+            if (!butt)
+            {
+                first.AddRange(pts); first.AddRange(last);
+                Chain(ctx, first, Top(ctx), BeamRole.RailingHandrail, null, null);
+                pts = first;
+            }
+            else
+            {
+                for (int i = 0; i < ctx.Posts.Count - 1; i++)
+                    Between(ctx, ctx.TopLine, ctx.Posts[i].S + half, ctx.Posts[i + 1].S - half, 0, Top(ctx), BeamRole.RailingHandrail);
+                if (first.Count > 0) { first.Add(pts[0]); Chain(ctx, first, Top(ctx), BeamRole.RailingHandrail, null, VerticalCut(pts[0] + r.DirAt(r.A) * -half, r.DirAt(r.A))); }
+                if (last.Count > 0) { last.Insert(0, pts[pts.Count - 1]); Chain(ctx, last, Top(ctx), BeamRole.RailingHandrail, VerticalCut(pts[pts.Count - 1] + r.DirAt(r.B) * half, r.DirAt(r.B)), null); }
+            }
+
+            if (p.RailingStartEndStyle == RailingEndStyle.WallReturn && first.Count > 0) WallFlange(ctx, first[0], r.OutAt(r.A), "START");
+            if (p.RailingTopEndStyle == RailingEndStyle.WallReturn && last.Count > 0) WallFlange(ctx, last[last.Count - 1], r.OutAt(r.B), "END");
+            if (p.RailingEndCapsEnabled && !butt && pts.Count > 1)
+            {
+                int n = pts.Count;
+                if (sCut || p.RailingStartEndStyle == RailingEndStyle.HorizontalExtension) EndCap(ctx, pts[0], (pts[0] - pts[1]).Normalized(), "S");
+                if (eCut || p.RailingTopEndStyle == RailingEndStyle.HorizontalExtension) EndCap(ctx, pts[n - 1], (pts[n - 1] - pts[n - 2]).Normalized(), "E");
             }
         }
 
-        public static void EmitBottomAndMidRails(RailRunContext ctx, List<RailNode> chain, List<PostPlacement> posts)
+        private static double ZFloor(RailRunContext ctx, double s) { return RailPath.ZAt(ctx.Path.Line(0, 0), s); }
+
+        /// <summary>Uc donusleri. first: hattan once gelen noktalar (disdan ice), last: sonrakiler.</summary>
+        private static void Ends(StairParameters p, List<Point3> pts, double half, Vector3 outA, Vector3 outB, double zLowA, double zLowB, double wall, List<Point3> first, List<Point3> last)
+        {
+            Vector3 dA = Flat(pts[0] - pts[1]), dB = Flat(pts[pts.Count - 1] - pts[pts.Count - 2]);
+            first.AddRange(EndPoints(p, p.RailingStartEndStyle, pts[0], dA, outA, half, zLowA, wall));
+            first.Reverse();
+            last.AddRange(EndPoints(p, p.RailingTopEndStyle, pts[pts.Count - 1], dB, outB, half, zLowB, wall));
+        }
+
+        private static Vector3 Flat(Vector3 v)
+        {
+            var f = new Vector3(v.X, v.Y, 0);
+            return f.Length > 1e-6 ? f.Normalized() : new Vector3(1, 0, 0);
+        }
+
+        private static List<Point3> EndPoints(StairParameters p, RailingEndStyle style, Point3 e, Vector3 d, Vector3 outN, double half, double zLow, double wall)
+        {
+            var v = new List<Point3>();
+            double ext = Math.Max(0.0, p.RailingEndExtension);
+            if (style == RailingEndStyle.HorizontalExtension) { if (ext >= half + 1.0) v.Add(e + d * ext); }
+            else if (style == RailingEndStyle.WallReturn) v.Add(e + outN * wall);
+            else if (style == RailingEndStyle.ReturnToPost || style == RailingEndStyle.ClosedLoopReturn)
+            {
+                // Ileri, asagi, dikmeye geri: ucta takilacak acik boru kalmaz. Kapali donus alt kayda kadar iner
+                double x = Math.Max(half + 60.0, Math.Min(ext, 220.0));
+                double z = style == RailingEndStyle.ClosedLoopReturn ? zLow : e.Z - Math.Min(300.0, (e.Z - zLow) * 0.5);
+                Point3 o = e + d * x, i = e + d * half;
+                v.Add(o);
+                v.Add(new Point3(o.X, o.Y, z));
+                v.Add(new Point3(i.X, i.Y, z));
+            }
+            return v;
+        }
+
+        // ---- Alt ve ara kayitlar ----
+
+        public static void EmitBottomAndMidRails(RailRunContext ctx)
         {
             StairParameters p = ctx.Params;
-            double latShift = RailingHelpers.GetRailLateralShift(ctx, ctx.SideSign);
-            bool buttBetween = (p.RailingRailMountStyle == RailingRailMountStyle.ButtBetweenPosts);
+            if (HasBottomRail(p)) Lower(ctx, BottomLine(ctx), BeamRole.RailingBottomRail);
+            foreach (List<SZ> l in MidLines(ctx)) Lower(ctx, l, BeamRole.RailingMidRail);
+        }
 
-            double kickTop = (p.RailingKickplateMode != RailingKickplateMode.None)
-                ? (Math.Max(0.0, p.RailingKickplateGap) + Math.Max(1.0, p.RailingKickplateHeight))
-                : 120.0;
-
-            bool needBottomRail = p.RailingBottomRailEnabled
-                || p.RailingInfill == RailingInfillType.VerticalBalusters
-                || p.RailingInfill == RailingInfillType.RailsAndBalusters;
-
-            double botClear = Math.Max(20.0, p.RailingBottomRailEnabled ? p.RailingBottomRailClearance : Math.Max(80.0, kickTop));
-
-            if (needBottomRail)
+        private static void Lower(RailRunContext ctx, List<SZ> line, BeamRole role)
+        {
+            double shift = HasBalusters(ctx.Params) ? 0.0 : RailingHelpers.FaceShift(ctx, ctx.MidRailW); // parmaklikli korkulukta kayitlar dikme ekseninde
+            // Ince cubuk/halat dikmeden gecer, boru dikmeler arasinda kesilir
+            bool through = Math.Abs(shift) > 1.0
+                || (ctx.Params.RailingRailMountStyle == RailingRailMountStyle.TopOverPost && ctx.MidRailW <= 16.0 && ctx.MidRailH <= 16.0);
+            double half = ctx.PostRun / 2.0;
+            int n = ctx.Posts.Count;
+            for (int i = 0; i < n - 1; i++)
             {
-                if (buttBetween)
-                    EmitButtBetweenPostRails(ctx, posts, botClear, true, BeamRole.RailingBottomRail);
-                else
-                {
-                    var botPts = BuildConstantOffsetFromBasePolyline(chain, botClear, latShift);
-                    EmitRailChain(ctx, botPts, ctx.MidProf, ctx.MidMat, ctx.MidCls, ctx.MidName, ctx.MidPre, ctx.MidNo,
-                        p.RailingMidRotation, BeamRole.RailingBottomRail);
-                }
-            }
-
-            if (p.RailingInfill != RailingInfillType.HorizontalRails && p.RailingInfill != RailingInfillType.RailsAndBalusters)
-                return;
-
-            // Manuel kot listesi ("250 550 850") varsa onu kullan, yoksa esit bolme
-            List<double> manualH = RailingHelpers.ParseTeklaNumberList(p.RailingMidHeightsList);
-            if (manualH.Count > 0)
-            {
-                for (int k = 0; k < manualH.Count; k++)
-                {
-                    double hVal = manualH[k];
-                    if (hVal < 10.0) continue;
-                    if (buttBetween)
-                        EmitButtBetweenPostRails(ctx, posts, hVal, true, BeamRole.RailingMidRail);
-                    else
-                    {
-                        var midPts = BuildConstantOffsetFromBasePolyline(chain, hVal, latShift);
-                        EmitRailChain(ctx, midPts, ctx.MidProf, ctx.MidMat, ctx.MidCls, ctx.MidName, ctx.MidPre, ctx.MidNo,
-                            p.RailingMidRotation, BeamRole.RailingMidRail);
-                    }
-                }
-                return;
-            }
-
-            int nMid = Math.Max(0, Math.Min(8, p.RailingMidRailCount));
-            double zStart = needBottomRail ? (botClear + ctx.MidRailH) : kickTop;
-            for (int k = 1; k <= nMid; k++)
-            {
-                double frac = (double)k / (nMid + 1);
-                if (buttBetween)
-                {
-                    EmitButtBetweenPostFractionalRails(ctx, posts, zStart, frac, BeamRole.RailingMidRail);
-                }
-                else
-                {
-                    var midPts = new List<Point3>(chain.Count);
-                    for (int i = 0; i < chain.Count; i++)
-                    {
-                        RailNode nd = chain[i];
-                        double zTop = nd.BasePt.Z + nd.RailHeight - ctx.TopRailH;
-                        double zBot = nd.BasePt.Z + zStart;
-                        double zMid = zBot + frac * Math.Max(40.0, zTop - zBot);
-                        midPts.Add(new Point3(nd.BasePt.X + nd.OutNormal.X * latShift, nd.BasePt.Y + nd.OutNormal.Y * latShift, zMid));
-                    }
-                    EmitRailChain(ctx, midPts, ctx.MidProf, ctx.MidMat, ctx.MidCls, ctx.MidName, ctx.MidPre, ctx.MidNo,
-                        p.RailingMidRotation, BeamRole.RailingMidRail);
-                }
+                if (!BayOpen(ctx, i, line)) continue;
+                if (!through) { Between(ctx, line, ctx.Posts[i].S + half, ctx.Posts[i + 1].S - half, 0, Mid(ctx), role); continue; }
+                int j = i;
+                while (j + 1 < n - 1 && BayOpen(ctx, j + 1, line)) j++;
+                Chain(ctx, ctx.Path.Polyline(line, ctx.Posts[i].S - half, ctx.Posts[j + 1].S + half, shift, 0), Mid(ctx), role, null, null);
+                i = j;
             }
         }
 
-        /// <summary>
-        /// Ofsetli Tutunma Kupestesi (Offset Grab Rail — EN ISO 14122-3 / ADA) + her dikmede L-dirsek.
-        /// </summary>
-        public static void EmitOffsetGrabRail(RailRunContext ctx, List<RailNode> chain, List<PostPlacement> posts)
+        private static PlaneSpec VerticalCut(Point3 at, Vector3 run)
+        {
+            return new PlaneSpec { Origin = at, AxisX = new Vector3(-run.Y, run.X, 0), AxisY = Up };
+        }
+
+        public static void Between(RailRunContext ctx, List<SZ> line, double a, double b, double shift, RailPart part, BeamRole role)
+        {
+            if (b - a < 15.0) return;
+            List<Point3> pts = ctx.Path.Polyline(line, a, b, shift, 0);
+            Chain(ctx, pts, part, role, VerticalCut(pts[0], ctx.Path.DirAt(a)), VerticalCut(pts[pts.Count - 1], ctx.Path.DirAt(b)));
+        }
+
+        // ---- Tutunma ve duvar kupestesi ----
+
+        public static void EmitOffsetGrabRail(RailRunContext ctx)
         {
             StairParameters p = ctx.Params;
             if (!p.RailingGrabRailEnabled) return;
-
-            double grabOff = Math.Max(25.0, p.RailingGrabRailOffset);
-            double grabZOff = p.RailingGrabRailZOffset;
-            string grabProf = string.IsNullOrEmpty(p.RailingGrabRailProfile) ? "D33.7*2.6" : p.RailingGrabRailProfile;
-            double grabH, grabW;
-            ProfileDimensionParser.Parse(grabProf, out grabH, out grabW);
-
-            // Merdiven icine dogru (-OutNormal) ofsetli kesintisiz boru
-            var grabPts = RailingPathBuilder.BuildElevatedRailPolyline(p, chain, grabZOff - grabH * 0.5, -grabOff);
-            EmitRailChain(ctx, grabPts, grabProf, ctx.TopMat, ctx.TopCls, "TUTUNMA_KP", ctx.TopPre, ctx.TopNo,
-                ProfileRotation.Top, BeamRole.RailingGrabRail);
-
-            // Her dikmede tutunma dirsegi (yatay pim)
-            for (int i = 0; i < posts.Count; i++)
+            RailPart g = Top(ctx);
+            g.Prof = string.IsNullOrEmpty(p.RailingGrabRailProfile) ? "D33.7*2.6" : p.RailingGrabRailProfile;
+            g.Name = "TUTUNMA_KP"; g.Rot = ProfileRotation.Top;
+            double h, w;
+            RailingHelpers.VerticalAndSide(g.Prof, g.Rot, out h, out w);
+            g.Side = w;
+            double off = Math.Max(ctx.PostLat / 2.0 + w / 2.0 + 15.0, p.RailingGrabRailOffset);
+            double dz = p.RailingGrabRailZOffset - h / 2.0;
+            List<SZ> line = ctx.Path.Line(ctx.FlightHeight + dz, ctx.LandingHeight + dz);
+            Chain(ctx, ctx.Path.Polyline(line, ctx.Path.A - ctx.PostRun / 2.0, ctx.Path.B + ctx.PostRun / 2.0, -off, 0), g, BeamRole.RailingGrabRail, null, null);
+            foreach (PostPlacement pp in ctx.Posts)
             {
-                PostPlacement pp = posts[i];
-                double zBr = pp.TopPt.Z + grabZOff - grabH * 0.5;
-                Point3 pPost = new Point3(pp.BasePt.X, pp.BasePt.Y, zBr);
-                Point3 pGrab = new Point3(pp.BasePt.X - pp.OutNormal.X * grabOff, pp.BasePt.Y - pp.OutNormal.Y * grabOff, zBr);
-                if (pPost.DistanceTo(pGrab) < 10.0) continue;
-
-                ctx.Result.Beams.Add(new BeamSpec
-                {
-                    Start = pPost,
-                    End = pGrab,
-                    Profile = "D14",
-                    Material = ctx.TopMat,
-                    Name = "KP_DIRSEK",
-                    PartPrefix = ctx.TopPre,
-                    PartStartNumber = ctx.TopNo,
-                    AssemblyPrefix = ctx.AsmPrefix,
-                    AssemblyStartNumber = ctx.AsmStart,
-                    Class = ctx.TopCls,
-                    PlanePosition = BeamPlane.Middle,
-                    DepthPosition = BeamDepth.Middle,
-                    Rotation = ProfileRotation.Top,
-                    Role = BeamRole.RailingBracket,
-                    AssemblyGroup = ctx.AsmGroup,
-                    IsGroupMainPart = false
-                });
+                double z = RailPath.ZAt(line, pp.S);
+                if (z > pp.RailZ) continue;
+                Rod(ctx, new Point3(pp.P.X, pp.P.Y, z) + pp.Out * (-ctx.PostLat / 2.0), new Point3(pp.P.X, pp.P.Y, z) + pp.Out * (-(off - w / 2.0)), "KP_DIRSEK");
             }
         }
 
-        /// <summary>
-        /// Sadece Duvar Kupestesi (WallHandrailOnly): dikme ve dolgu olmadan duvara rozetli L-dirseklerle bagli boru.
-        /// </summary>
-        public static void EmitWallHandrailOnly(RailRunContext ctx, List<RailNode> chain, List<PostPlacement> bracketSpots)
+        /// <summary>Duvara baglanan kupeste: hat duvar yuzundedir (kol genisligi), boru iceride.</summary>
+        public static void EmitWallHandrailOnly(RailRunContext ctx)
         {
             StairParameters p = ctx.Params;
-            double wallOff = Math.Max(35.0, p.RailingGrabRailOffset > 0 ? p.RailingGrabRailOffset : 65.0);
-            var railPts = RailingPathBuilder.BuildElevatedRailPolyline(p, chain, -ctx.TopRailH * 0.5, -wallOff);
-            var withEnds = ApplyEndReturnStyles(p, chain, railPts, -wallOff);
-
-            EmitRailChain(ctx, withEnds, ctx.TopProf, ctx.TopMat, ctx.TopCls, ctx.TopName, ctx.TopPre, ctx.TopNo,
-                p.RailingTopRotation, BeamRole.RailingHandrail);
-
-            for (int i = 0; i < bracketSpots.Count; i++)
+            double off = Math.Max(ctx.TopRailW / 2.0 + 25.0, p.RailingGrabRailOffset > 0 ? p.RailingGrabRailOffset : 65.0);
+            List<Point3> pts = ctx.Path.Polyline(ctx.TopLine, ctx.Path.A, ctx.Path.B, -off, 0);
+            var first = new List<Point3>(); var last = new List<Point3>();
+            Ends(p, pts, 0, ctx.Path.OutAt(ctx.Path.A), ctx.Path.OutAt(ctx.Path.B), ZFloor(ctx, ctx.Path.A) + 100.0, ZFloor(ctx, ctx.Path.B) + 100.0, off, first, last);
+            first.AddRange(pts); first.AddRange(last);
+            Chain(ctx, first, Top(ctx), BeamRole.RailingHandrail, null, null);
+            if (p.RailingStartEndStyle == RailingEndStyle.WallReturn) WallFlange(ctx, first[0], ctx.Path.OutAt(ctx.Path.A), "START");
+            if (p.RailingTopEndStyle == RailingEndStyle.WallReturn) WallFlange(ctx, first[first.Count - 1], ctx.Path.OutAt(ctx.Path.B), "END");
+            for (int i = 0; i < ctx.Posts.Count; i++)
             {
-                PostPlacement sp = bracketSpots[i];
-                double zRail = sp.TopPt.Z - ctx.TopRailH * 0.5;
-                Point3 pWall = new Point3(sp.BasePt.X, sp.BasePt.Y, zRail);
-                Point3 pPipe = new Point3(sp.BasePt.X - sp.OutNormal.X * wallOff, sp.BasePt.Y - sp.OutNormal.Y * wallOff, zRail);
-
-                ctx.Result.Beams.Add(new BeamSpec
-                {
-                    Start = pWall,
-                    End = pPipe,
-                    Profile = "D14",
-                    Material = ctx.TopMat,
-                    Name = "DUVAR_DIRSEK",
-                    PartPrefix = ctx.TopPre,
-                    PartStartNumber = ctx.TopNo,
-                    AssemblyPrefix = ctx.AsmPrefix,
-                    AssemblyStartNumber = ctx.AsmStart,
-                    Class = ctx.TopCls,
-                    PlanePosition = BeamPlane.Middle,
-                    DepthPosition = BeamDepth.Middle,
-                    Rotation = ProfileRotation.Top,
-                    Role = BeamRole.RailingBracket,
-                    AssemblyGroup = ctx.AsmGroup,
-                    IsGroupMainPart = false
-                });
-                EmitWallFlangePlate(ctx, pWall, sp.OutNormal, "WB_" + i);
+                PostPlacement s = ctx.Posts[i];
+                var wall = new Point3(s.P.X, s.P.Y, s.RailZ);
+                Rod(ctx, wall, wall + s.Out * (-(off - ctx.TopRailW / 2.0)), "DUVAR_DIRSEK");
+                WallFlange(ctx, wall, s.Out, "WB_" + i);
             }
         }
 
-        private static void EmitButtBetweenPostRails(
-            RailRunContext ctx, List<PostPlacement> posts, double heightAboveBase, bool fromBase, BeamRole role)
+        private static void Rod(RailRunContext ctx, Point3 a, Point3 b, string name)
         {
-            double halfPost = Math.Max(ctx.PostH, ctx.PostW) * 0.5;
-            for (int i = 0; i < posts.Count - 1; i++)
-            {
-                PostPlacement a = posts[i];
-                PostPlacement b = posts[i + 1];
-                Point3 pa = new Point3(a.BasePt.X, a.BasePt.Y, fromBase ? (a.BasePt.Z + heightAboveBase) : (a.TopPt.Z - heightAboveBase));
-                Point3 pb = new Point3(b.BasePt.X, b.BasePt.Y, fromBase ? (b.BasePt.Z + heightAboveBase) : (b.TopPt.Z - heightAboveBase));
-                EmitTrimmedSegmentBetweenPosts(ctx, pa, pb, halfPost, role);
-            }
-        }
-
-        private static void EmitButtBetweenPostFractionalRails(
-            RailRunContext ctx, List<PostPlacement> posts, double zStart, double frac, BeamRole role)
-        {
-            double halfPost = Math.Max(ctx.PostH, ctx.PostW) * 0.5;
-            for (int i = 0; i < posts.Count - 1; i++)
-            {
-                PostPlacement a = posts[i];
-                PostPlacement b = posts[i + 1];
-                double za = a.BasePt.Z + zStart + frac * Math.Max(40.0, (a.TopPt.Z - ctx.TopRailH) - (a.BasePt.Z + zStart));
-                double zb = b.BasePt.Z + zStart + frac * Math.Max(40.0, (b.TopPt.Z - ctx.TopRailH) - (b.BasePt.Z + zStart));
-                EmitTrimmedSegmentBetweenPosts(ctx, new Point3(a.BasePt.X, a.BasePt.Y, za), new Point3(b.BasePt.X, b.BasePt.Y, zb), halfPost, role);
-            }
-        }
-
-        private static void EmitTrimmedSegmentBetweenPosts(RailRunContext ctx, Point3 pa, Point3 pb, double halfPost, BeamRole role)
-        {
-            double dx = pb.X - pa.X, dy = pb.Y - pa.Y, dz = pb.Z - pa.Z;
-            double hLen = Math.Sqrt(dx * dx + dy * dy);
-            if (hLen < halfPost * 2.0 + 15.0) return;
-
-            double trimFrac = halfPost / hLen;
-            Point3 sPt = new Point3(pa.X + dx * trimFrac, pa.Y + dy * trimFrac, pa.Z + dz * trimFrac);
-            Point3 ePt = new Point3(pb.X - dx * trimFrac, pb.Y - dy * trimFrac, pb.Z - dz * trimFrac);
-
-            Vector3 horizDir = new Vector3(dx / hLen, dy / hLen, 0);
-            Vector3 sideV = new Vector3(-horizDir.Y, horizDir.X, 0);
-
-            bool isMain = !ctx.IsMainPlaced;
+            if (a.DistanceTo(b) < 8.0) return;
+            RailPart t = Top(ctx);
             ctx.Result.Beams.Add(new BeamSpec
             {
-                Start = sPt,
-                End = ePt,
-                Profile = ctx.MidProf,
-                Material = ctx.MidMat,
-                Name = ctx.MidName,
-                PartPrefix = ctx.MidPre,
-                PartStartNumber = ctx.MidNo,
-                AssemblyPrefix = ctx.AsmPrefix,
-                AssemblyStartNumber = ctx.AsmStart,
-                Class = ctx.MidCls,
-                PlanePosition = BeamPlane.Middle,
-                DepthPosition = BeamDepth.Middle,
-                Rotation = ctx.Params.RailingMidRotation,
-                Role = role,
-                StartFitting = new PlaneSpec { Origin = sPt, AxisX = sideV, AxisY = new Vector3(0, 0, 1) },
-                EndFitting = new PlaneSpec { Origin = ePt, AxisX = sideV, AxisY = new Vector3(0, 0, 1) },
-                AssemblyGroup = ctx.AsmGroup,
-                IsGroupMainPart = isMain,
-                ParentAssemblyGroup = isMain ? ctx.ParentGroup : null,
-                ConnectAsSubAssembly = isMain && ctx.AsSubAsm
+                Start = a, End = b, Profile = "D14", Material = t.Mat, Name = name, PartPrefix = t.Pre, PartStartNumber = t.No,
+                AssemblyPrefix = ctx.AsmPrefix, AssemblyStartNumber = ctx.AsmStart, Class = t.Cls,
+                PlanePosition = BeamPlane.Middle, DepthPosition = BeamDepth.Middle, Role = BeamRole.RailingBracket, AssemblyGroup = ctx.AsmGroup
             });
-            ctx.IsMainPlaced = true;
         }
 
-        private static List<Point3> BuildConstantOffsetFromBasePolyline(List<RailNode> chain, double zFromBase, double lateralShift)
+        // ---- Parca uretimi ----
+
+        public class RailPart
         {
-            var pts = new List<Point3>(chain.Count);
-            for (int i = 0; i < chain.Count; i++)
-            {
-                RailNode nd = chain[i];
-                pts.Add(new Point3(nd.BasePt.X + nd.OutNormal.X * lateralShift, nd.BasePt.Y + nd.OutNormal.Y * lateralShift, nd.BasePt.Z + zFromBase));
-            }
-            return pts;
+            public string Prof, Mat, Cls, Name, Pre;
+            public int No = 1;
+            public ProfileRotation Rot;
+            public double Side; // enine olcu
         }
 
-        private static List<Point3> ApplyEndReturnStyles(StairParameters p, List<RailNode> chain, List<Point3> basePts, double latShift)
+        public static RailPart Top(RailRunContext c)
         {
-            var pts = new List<Point3>(basePts);
-            double ext = Math.Max(0.0, p.RailingEndExtension);
-
-            if (pts.Count >= 2 && p.RailingStartEndStyle != RailingEndStyle.StraightCut)
-            {
-                Point3 p0 = pts[0];
-                Vector3 dir0 = new Vector3(pts[1].X - p0.X, pts[1].Y - p0.Y, 0);
-                dir0 = dir0.Length > 1e-6 ? dir0.Normalized() : new Vector3(1, 0, 0);
-
-                if (p.RailingStartEndStyle == RailingEndStyle.HorizontalExtension && ext >= 1.0)
-                {
-                    pts.Insert(0, new Point3(p0.X - dir0.X * ext, p0.Y - dir0.Y * ext, p0.Z));
-                }
-                else if (p.RailingStartEndStyle == RailingEndStyle.ReturnToPost)
-                {
-                    double hExt = Math.Min(ext, 160.0);
-                    Point3 pExt = hExt >= 1.0 ? new Point3(p0.X - dir0.X * hExt, p0.Y - dir0.Y * hExt, p0.Z) : p0;
-                    Point3 pDown = new Point3(pExt.X, pExt.Y, chain[0].BasePt.Z + 120.0);
-                    if (hExt >= 1.0) pts.Insert(0, pExt);
-                    pts.Insert(0, pDown);
-                }
-                else if (p.RailingStartEndStyle == RailingEndStyle.WallReturn)
-                {
-                    Vector3 outN = chain[0].OutNormal;
-                    pts.Insert(0, new Point3(p0.X + outN.X * 100.0, p0.Y + outN.Y * 100.0, p0.Z));
-                }
-                else if (p.RailingStartEndStyle == RailingEndStyle.ClosedLoopReturn)
-                {
-                    // Kapali U-Donus: ileri uzan -> asagi don -> son dikmeye/alt kayita geri birles
-                    double hExt = Math.Max(60.0, Math.Min(ext > 1.0 ? ext : 150.0, 220.0));
-                    double zLoopBot = chain[0].BasePt.Z + Math.Max(100.0, p.RailingBottomRailClearance);
-                    Point3 pOut = new Point3(p0.X - dir0.X * hExt, p0.Y - dir0.Y * hExt, p0.Z);
-                    Point3 pBotOut = new Point3(pOut.X, pOut.Y, zLoopBot);
-                    Point3 pBotIn = new Point3(p0.X, p0.Y, zLoopBot);
-                    pts.Insert(0, pOut);
-                    pts.Insert(0, pBotOut);
-                    pts.Insert(0, pBotIn);
-                }
-            }
-
-            if (pts.Count >= 2 && p.RailingTopEndStyle != RailingEndStyle.StraightCut)
-            {
-                Point3 pLast = pts[pts.Count - 1];
-                Point3 pPrev = pts[pts.Count - 2];
-                Vector3 dirE = new Vector3(pLast.X - pPrev.X, pLast.Y - pPrev.Y, 0);
-                dirE = dirE.Length > 1e-6 ? dirE.Normalized() : new Vector3(1, 0, 0);
-
-                if (p.RailingTopEndStyle == RailingEndStyle.HorizontalExtension && ext >= 1.0)
-                {
-                    pts.Add(new Point3(pLast.X + dirE.X * ext, pLast.Y + dirE.Y * ext, pLast.Z));
-                }
-                else if (p.RailingTopEndStyle == RailingEndStyle.ReturnToPost)
-                {
-                    double hExt = Math.Min(ext, 160.0);
-                    Point3 pExt = hExt >= 1.0 ? new Point3(pLast.X + dirE.X * hExt, pLast.Y + dirE.Y * hExt, pLast.Z) : pLast;
-                    Point3 pDown = new Point3(pExt.X, pExt.Y, chain[chain.Count - 1].BasePt.Z + 120.0);
-                    if (hExt >= 1.0) pts.Add(pExt);
-                    pts.Add(pDown);
-                }
-                else if (p.RailingTopEndStyle == RailingEndStyle.WallReturn)
-                {
-                    Vector3 outN = chain[chain.Count - 1].OutNormal;
-                    pts.Add(new Point3(pLast.X + outN.X * 100.0, pLast.Y + outN.Y * 100.0, pLast.Z));
-                }
-                else if (p.RailingTopEndStyle == RailingEndStyle.ClosedLoopReturn)
-                {
-                    double hExt = Math.Max(60.0, Math.Min(ext > 1.0 ? ext : 150.0, 220.0));
-                    double zLoopBot = chain[chain.Count - 1].BasePt.Z + Math.Max(100.0, p.RailingBottomRailClearance);
-                    Point3 pOut = new Point3(pLast.X + dirE.X * hExt, pLast.Y + dirE.Y * hExt, pLast.Z);
-                    Point3 pBotOut = new Point3(pOut.X, pOut.Y, zLoopBot);
-                    Point3 pBotIn = new Point3(pLast.X, pLast.Y, zLoopBot);
-                    pts.Add(pOut);
-                    pts.Add(pBotOut);
-                    pts.Add(pBotIn);
-                }
-            }
-
-            return pts;
+            return new RailPart { Prof = c.TopProf, Mat = c.TopMat, Cls = c.TopCls, Name = c.TopName, Pre = c.TopPre, No = c.TopNo, Rot = c.Params.RailingTopRotation, Side = c.TopRailW };
         }
 
-        public static void EmitRailChain(
-            RailRunContext ctx, List<Point3> pts,
-            string prof, string mat, string cls, string name, string partPre, int partNo,
-            ProfileRotation rot, BeamRole role)
+        public static RailPart Mid(RailRunContext c)
         {
-            if (pts.Count < 2) return;
+            return new RailPart { Prof = c.MidProf, Mat = c.MidMat, Cls = c.MidCls, Name = c.MidName, Pre = c.MidPre, No = c.MidNo, Rot = c.Params.RailingMidRotation, Side = c.MidRailW };
+        }
 
-            if (ctx.Params.RailingCornerType == RailingCornerType.BentPolyBeam)
+        /// <summary>Noktalardan gecen parcalar: gonyeli kirisler ya da tek parca bukulmus boru.</summary>
+        public static void Chain(RailRunContext ctx, List<Point3> pts, RailPart t, BeamRole role, PlaneSpec startCut, PlaneSpec endCut)
+        {
+            int n = pts.Count;
+            if (n < 2) return;
+            bool isMain = !ctx.IsMainPlaced;
+            if (ctx.Params.RailingCornerType == RailingCornerType.BentPolyBeam && n > 2)
             {
-                double bendR = Math.Max(0.0, ctx.Params.RailingBendRadius);
-                bool isMain = !ctx.IsMainPlaced;
                 var pb = new PolyBeamSpec
                 {
-                    Profile = prof,
-                    Material = mat,
-                    Name = name,
-                    PartPrefix = partPre,
-                    PartStartNumber = partNo,
-                    AssemblyPrefix = ctx.AsmPrefix,
-                    AssemblyStartNumber = ctx.AsmStart,
-                    Class = cls,
-                    PlanePosition = BeamPlane.Middle,
-                    DepthPosition = BeamDepth.Middle,
-                    Rotation = rot,
-                    AssemblyGroup = ctx.AsmGroup,
-                    IsGroupMainPart = isMain,
-                    ParentAssemblyGroup = isMain ? ctx.ParentGroup : null,
-                    ConnectAsSubAssembly = isMain && ctx.AsSubAsm
+                    Profile = t.Prof, Material = t.Mat, Name = t.Name, PartPrefix = t.Pre, PartStartNumber = t.No,
+                    AssemblyPrefix = ctx.AsmPrefix, AssemblyStartNumber = ctx.AsmStart, Class = t.Cls, Rotation = t.Rot,
+                    AssemblyGroup = ctx.AsmGroup, IsGroupMainPart = isMain,
+                    ParentAssemblyGroup = isMain ? ctx.ParentGroup : null, ConnectAsSubAssembly = isMain && ctx.AsSubAsm
                 };
-                for (int i = 0; i < pts.Count; i++)
+                for (int i = 0; i < n; i++)
                 {
-                    double r = (i > 0 && i < pts.Count - 1) ? bendR : 0.0;
-                    pb.Points.Add(new PolyBeamPointSpec(pts[i], r));
+                    double rad = 0;
+                    if (i > 0 && i < n - 1)
+                    {
+                        Vector3 u = pts[i] - pts[i - 1], v = pts[i + 1] - pts[i];
+                        double cos = Math.Max(-0.999, Math.Min(1.0, MountHosts.Dot(u.Normalized(), v.Normalized())));
+                        double tan = Math.Tan(Math.Acos(cos) / 2.0);
+                        rad = Math.Max(0.0, ctx.Params.RailingBendRadius);
+                        // Kavis komsu parcalarin yarisindan uzun olamaz
+                        if (tan > 1e-4) rad = Math.Min(rad, 0.45 * Math.Min(u.Length, v.Length) / tan);
+                    }
+                    pb.Points.Add(new PolyBeamPointSpec(pts[i], rad));
                 }
                 ctx.Result.PolyBeams.Add(pb);
                 ctx.IsMainPlaced = true;
                 return;
             }
 
-            // 3B Gonyeli Birlesim (Miter3D)
-            int segCount = pts.Count - 1;
-            var jointPlanes = new PlaneSpec[pts.Count];
-            for (int k = 1; k < pts.Count - 1; k++)
+            var joint = new PlaneSpec[n];
+            joint[0] = startCut; joint[n - 1] = endCut;
+            for (int k = 1; k < n - 1; k++)
             {
-                Vector3 u1 = (pts[k - 1] - pts[k]).Normalized();
-                Vector3 u2 = (pts[k + 1] - pts[k]).Normalized();
-                Vector3 bis = u1 + u2;
-                Vector3 perp = Vector3.Cross(u1, u2);
-                if (perp.Length > 1e-5 && bis.Length > 1e-5)
-                    jointPlanes[k] = new PlaneSpec { Origin = pts[k], AxisX = bis.Normalized(), AxisY = perp.Normalized() };
+                Vector3 u1 = (pts[k - 1] - pts[k]).Normalized(), u2 = (pts[k + 1] - pts[k]).Normalized();
+                Vector3 bis = u1 + u2, perp = Vector3.Cross(u1, u2);
+                if (perp.Length > 1e-5 && bis.Length > 1e-5) joint[k] = new PlaneSpec { Origin = pts[k], AxisX = bis.Normalized(), AxisY = perp.Normalized() };
             }
-
-            const double ext = 60.0;
-            for (int i = 0; i < segCount; i++)
+            for (int i = 0; i < n - 1; i++)
             {
-                Point3 a = pts[i];
-                Point3 b = pts[i + 1];
-                Vector3 dir = (b - a).Normalized();
+                Vector3 dir = (pts[i + 1] - pts[i]).Normalized();
                 if (dir.Length < 1e-6) continue;
-
-                Point3 pStart = (i > 0 && jointPlanes[i] != null) ? (a + dir * (-ext)) : a;
-                Point3 pEnd = (i < segCount - 1 && jointPlanes[i + 1] != null) ? (b + dir * ext) : b;
-
-                bool isMain = !ctx.IsMainPlaced;
+                isMain = !ctx.IsMainPlaced;
+                var flat = new Vector3(-dir.Y, dir.X, 0);
                 ctx.Result.Beams.Add(new BeamSpec
                 {
-                    Start = pStart,
-                    End = pEnd,
-                    Profile = prof,
-                    Material = mat,
-                    Name = name,
-                    PartPrefix = partPre,
-                    PartStartNumber = partNo,
-                    AssemblyPrefix = ctx.AsmPrefix,
-                    AssemblyStartNumber = ctx.AsmStart,
-                    Class = cls,
-                    PlanePosition = BeamPlane.Middle,
-                    DepthPosition = BeamDepth.Middle,
-                    Rotation = rot,
-                    Role = role,
-                    StartFitting = (i > 0) ? jointPlanes[i] : null,
-                    EndFitting = (i < segCount - 1) ? jointPlanes[i + 1] : null,
-                    AssemblyGroup = ctx.AsmGroup,
-                    IsGroupMainPart = isMain,
-                    ParentAssemblyGroup = isMain ? ctx.ParentGroup : null,
-                    ConnectAsSubAssembly = isMain && ctx.AsSubAsm
+                    Start = joint[i] != null ? pts[i] + dir * -60.0 : pts[i],
+                    End = joint[i + 1] != null ? pts[i + 1] + dir * 60.0 : pts[i + 1],
+                    Profile = t.Prof, Material = t.Mat, Name = t.Name, PartPrefix = t.Pre, PartStartNumber = t.No,
+                    AssemblyPrefix = ctx.AsmPrefix, AssemblyStartNumber = ctx.AsmStart, Class = t.Cls,
+                    PlanePosition = BeamPlane.Middle, DepthPosition = BeamDepth.Middle, Rotation = t.Rot, Role = role,
+                    CheckDir = flat, CheckExtent = flat.Length > 0.1 ? t.Side : 0.0,
+                    StartFitting = joint[i], EndFitting = joint[i + 1],
+                    AssemblyGroup = ctx.AsmGroup, IsGroupMainPart = isMain,
+                    ParentAssemblyGroup = isMain ? ctx.ParentGroup : null, ConnectAsSubAssembly = isMain && ctx.AsSubAsm
                 });
                 ctx.IsMainPlaced = true;
             }
         }
 
-        private static void EmitWallFlangePlate(RailRunContext ctx, Point3 center, Vector3 normal, string tagSuffix)
+        private static void WallFlange(RailRunContext ctx, Point3 wallPt, Vector3 outN, string suffix)
         {
             StairParameters p = ctx.Params;
-            double thk = p.RailingMountPlateThickness > 0 ? p.RailingMountPlateThickness : 8.0;
-            Vector3 n = (normal.Length > 1e-6) ? normal.Normalized() : new Vector3(0, 1, 0);
-            Vector3 t = new Vector3(-n.Y, n.X, 0);
-            double h = 45.0;
-            ctx.Result.Plates.Add(new ContourPlateSpec
-            {
-                Points = new List<Point3>
-                {
-                    new Point3(center.X - t.X * h, center.Y - t.Y * h, center.Z - h),
-                    new Point3(center.X + t.X * h, center.Y + t.Y * h, center.Z - h),
-                    new Point3(center.X + t.X * h, center.Y + t.Y * h, center.Z + h),
-                    new Point3(center.X - t.X * h, center.Y - t.Y * h, center.Z + h)
-                },
-                Thickness = thk,
-                Material = string.IsNullOrEmpty(p.RailingMountPlateMaterial) ? "S235JR" : p.RailingMountPlateMaterial,
-                Name = "DUVAR_FLANS",
-                PartPrefix = "DF",
-                PartStartNumber = 1,
-                AssemblyPrefix = ctx.AsmPrefix,
-                AssemblyStartNumber = ctx.AsmStart,
-                Class = string.IsNullOrEmpty(p.RailingMountPlateClass) ? "3" : p.RailingMountPlateClass,
-                DepthPosition = BeamDepth.Middle,
-                AssemblyGroup = ctx.AsmGroup,
-                IsGroupMainPart = false,
-                PartTag = "RL_WALL_" + ctx.SideKey + "_" + tagSuffix
-            });
+            double thk = RailingMountBuilder.PlateThk(p);
+            ctx.Result.Plates.Add(RailingHelpers.Plate(ctx, wallPt + outN * (-thk / 2.0), new Vector3(-outN.Y, outN.X, 0), 45.0, Up, 45.0, thk,
+                string.IsNullOrEmpty(p.RailingMountPlateMaterial) ? "S235JR" : p.RailingMountPlateMaterial, "DUVAR_FLANS", "DF", 1,
+                string.IsNullOrEmpty(p.RailingMountPlateClass) ? "3" : p.RailingMountPlateClass, "RL_WALL_" + ctx.SideKey + "_" + suffix));
         }
 
-        private static void EmitEndCapPlate(RailRunContext ctx, Point3 center, Vector3 axis, double profH, double profW, string tagSuffix)
+        /// <summary>Kupeste ucuna 4 mm kapak; yuvarlak boruda daire.</summary>
+        private static void EndCap(RailRunContext ctx, Point3 end, Vector3 axis, string suffix)
         {
-            if (axis.Length < 1e-6) return;
-            Vector3 n = axis.Normalized();
-            Vector3 up = Math.Abs(n.Z) < 0.9 ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0);
-            Vector3 u = Vector3.Cross(n, up).Normalized();
-            Vector3 v = Vector3.Cross(u, n).Normalized();
-            double hw = Math.Max(15.0, profW * 0.5);
-            double hh = Math.Max(15.0, profH * 0.5);
-
-            ctx.Result.Plates.Add(new ContourPlateSpec
+            const double thk = 4.0;
+            Vector3 u = Vector3.Cross(axis, Up).Normalized(), v = Vector3.Cross(u, axis).Normalized();
+            Point3 c = end + axis * (thk / 2.0);
+            ContourPlateSpec pl = RailingHelpers.Plate(ctx, c, u, ctx.TopRailW / 2.0, v, ctx.TopRailH / 2.0, thk, ctx.TopMat, "UC_TAPA", "TP", 1, ctx.TopCls, "RL_CAP_" + ctx.SideKey + "_" + suffix);
+            if (RailingHelpers.IsRound(ctx.TopProf))
             {
-                Points = new List<Point3>
-                {
-                    new Point3(center.X - u.X * hw - v.X * hh, center.Y - u.Y * hw - v.Y * hh, center.Z - u.Z * hw - v.Z * hh),
-                    new Point3(center.X + u.X * hw - v.X * hh, center.Y + u.Y * hw - v.Y * hh, center.Z + u.Z * hw - v.Z * hh),
-                    new Point3(center.X + u.X * hw + v.X * hh, center.Y + u.Y * hw + v.Y * hh, center.Z + u.Z * hw + v.Z * hh),
-                    new Point3(center.X - u.X * hw + v.X * hh, center.Y - u.Y * hw + v.Y * hh, center.Z - u.Z * hw + v.Z * hh)
-                },
-                Thickness = 4.0,
-                Material = ctx.TopMat,
-                Name = "UC_TAPA",
-                PartPrefix = "TP",
-                PartStartNumber = 1,
-                AssemblyPrefix = ctx.AsmPrefix,
-                AssemblyStartNumber = ctx.AsmStart,
-                Class = ctx.TopCls,
-                DepthPosition = BeamDepth.Middle,
-                AssemblyGroup = ctx.AsmGroup,
-                IsGroupMainPart = false,
-                PartTag = "RL_CAP_" + ctx.SideKey + "_" + tagSuffix
-            });
+                pl.Points.Clear();
+                for (int i = 0; i < 12; i++)
+                    pl.Points.Add(c + u * (Math.Cos(i * Math.PI / 6.0) * ctx.TopRailW / 2.0) + v * (Math.Sin(i * Math.PI / 6.0) * ctx.TopRailW / 2.0));
+            }
+            ctx.Result.Plates.Add(pl);
         }
     }
 }

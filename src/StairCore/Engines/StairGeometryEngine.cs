@@ -13,11 +13,25 @@ namespace StairCore.Engines
             if (!res.Success) return res;
 
             RiserResult r = RiserCalculator.Calculate(p);
+            int minRisers = LayoutEngine.MinRiserCount(p.LayoutType);
+            if (r.RiserCount < minRisers)
+            {
+                res.Errors.Add("Bu merdiven tipi için en az " + minRisers + " rıht gerekir (şu an " + r.RiserCount + "). Rıht adedini artırın veya düz merdiven seçin.");
+                return res;
+            }
             StairLayoutPlan plan = LayoutEngine.Compute(p, r);
+            res.Warnings.AddRange(r.Warnings);
+            if (p.LayoutType != StairLayoutType.Straight)
+            {
+                int first = plan.Landing != null ? plan.Flights[0].RiserCount : (int)System.Math.Round((plan.Winders[0].TopZ - r.FirstRiserExtra) / r.RiserHeight);
+                if (first != p.FirstFlightRisers)
+                    res.Warnings.Add("İlk koldaki rıht adedi " + p.FirstFlightRisers + " olamadı, " + first + " kullanıldı.");
+            }
 
             res.TotalRise = r.TotalRise;
             res.RiserCount = r.RiserCount;
             res.RiserHeight = r.RiserHeight;
+            res.FirstRiserHeight = r.FirstRiserHeight;
             res.ActualGoing = r.ActualGoing;
             res.TotalRun = r.TotalRun;
             res.SlopeAngleDeg = r.SlopeAngleDeg;

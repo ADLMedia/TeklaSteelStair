@@ -207,7 +207,8 @@ namespace StairCore.Models
         SideBoltedPlate = 3,
         SideStandoffBracket = 4,
         TreadSideMounted = 5,
-        SideBracketAngle = 6
+        SideBracketAngle = 6,
+        SideWelded = 7
     }
 
     public enum ComponentAssemblyMode

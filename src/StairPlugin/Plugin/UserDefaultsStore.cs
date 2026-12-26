@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using StairCore.Models;
 
 namespace StairPlugin.Plugin
 {
@@ -32,6 +33,7 @@ namespace StairPlugin.Plugin
                 { "RiserCount", "11" },
                 { "StairWidth", "1000" },
                 { "Going", "280" },
+                { "FirstRiserAdd", "0" },
                 { "AutoGoing", "0" },
                 { "TopTread", "0" },
                 { "FirstFlight", "5" },
@@ -233,7 +235,7 @@ namespace StairPlugin.Plugin
                     if (eq <= 0) continue;
                     string k = raw.Substring(0, eq).Trim();
                     string v = raw.Substring(eq + 1).Trim();
-                    if (k.Length > 0 && (v.Length > 0 || string.Equals(k, "BoltDel", StringComparison.OrdinalIgnoreCase) || string.Equals(k, "ColBoltDel", StringComparison.OrdinalIgnoreCase)))
+                    if (k.Length > 0 && (v.Length > 0 || BlankInputFiller.IsOptionalList(k)))
                         map[k] = v;
                 }
             }
@@ -248,7 +250,7 @@ namespace StairPlugin.Plugin
                 var merged = Load();
                 foreach (var kv in values)
                 {
-                    bool allowEmpty = string.Equals(kv.Key, "BoltDel", StringComparison.OrdinalIgnoreCase) || string.Equals(kv.Key, "ColBoltDel", StringComparison.OrdinalIgnoreCase);
+                    bool allowEmpty = BlankInputFiller.IsOptionalList(kv.Key);
                     if (allowEmpty || (!string.IsNullOrEmpty(kv.Value) && kv.Value.Trim().Length > 0))
                         merged[kv.Key] = kv.Value != null ? kv.Value.Trim() : "";
                 }

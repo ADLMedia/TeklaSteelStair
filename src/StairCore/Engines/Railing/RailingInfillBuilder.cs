@@ -6,390 +6,254 @@ using StairCore.Output;
 
 namespace StairCore.Engines.Railing
 {
-    /// <summary>
-    /// Korkuluk dolgu sistemlerini uretir:
-    /// - Dikey Parmakliklar (Alt-Ust Kayit arasi)
-    /// - Basamaga Dogrudan Dikilen Parmakliklar (her basamaga 1..4 adet)
-    /// - Kaset Cerceveli Hasir Tel / Perfore Sac Panel (cevre cercevesi + panel + 4 baglanti kulakcigi/civata)
-    /// - Cam Panel Korkuluk (egimli trapez cam + 4 cam tutucu D-klips)
-    /// - Tekmelik / Supurgelik (Kickplate)
-    /// </summary>
+    /// <summary>Dolgu: parmaklik, basamaga dikilen parmaklik, kaset panel, cam panel ve tekmelik.</summary>
     internal static class RailingInfillBuilder
     {
-        public static void EmitInfillAndKickplate(RailRunContext ctx, List<RailNode> chain, List<PostPlacement> posts)
+        private static readonly Vector3 Up = new Vector3(0, 0, 1);
+
+        public static void Emit(RailRunContext ctx)
         {
             StairParameters p = ctx.Params;
-
-            if (p.RailingInfill == RailingInfillType.VerticalBalusters || p.RailingInfill == RailingInfillType.RailsAndBalusters)
-                EmitBayBalusters(ctx, posts);
-            else if (p.RailingInfill == RailingInfillType.StepMountedBalusters)
-                EmitStepMountedBalusters(ctx, chain);
-            else if (p.RailingInfill == RailingInfillType.FramedMeshPanel)
-                EmitFramedMeshPanels(ctx, posts);
-            else if (p.RailingInfill == RailingInfillType.GlassPanel)
-                EmitGlassPanels(ctx, posts);
-
-            EmitKickplate(ctx, chain);
+            if (RailingRailBuilder.HasBalusters(p)) Balusters(ctx);
+            else if (p.RailingInfill == RailingInfillType.StepMountedBalusters) StepBalusters(ctx);
+            else if (p.RailingInfill == RailingInfillType.FramedMeshPanel || p.RailingInfill == RailingInfillType.GlassPanel) Panels(ctx);
+            Kickplate(ctx);
         }
 
-        private static void EmitBayBalusters(RailRunContext ctx, List<PostPlacement> posts)
+        private static double BalusterWidth(RailRunContext ctx)
+        {
+            double h, w;
+            ProfileDimensionParser.Parse(ctx.BalProf, out h, out w);
+            return Math.Max(4.0, Math.Max(h, w));
+        }
+
+        private static double TopUnder(RailRunContext ctx, double s)
+        {
+            double m = RailPath.SlopeAt(ctx.TopLine, s);
+            // Yuvarlak kupestede agiz boruya oyulur, kutu/lamada alt yuze dayanir
+            return RailPath.ZAt(ctx.TopLine, s) - (RailingHelpers.IsRound(ctx.TopProf) ? 0.0 : ctx.TopRailH / 2.0 * Math.Sqrt(1.0 + m * m));
+        }
+
+        private static PlaneSpec Cut(RailRunContext ctx, double s, double z, double slope)
+        {
+            Vector3 d = ctx.Path.DirAt(s);
+            return new PlaneSpec { Origin = ctx.Path.At(s, 0, z), AxisX = new Vector3(d.X, d.Y, slope).Normalized(), AxisY = ctx.Path.OutAt(s) };
+        }
+
+        private static void Bar(RailRunContext ctx, double s, double z0, double m0, double z1, double m1)
+        {
+            if (z1 - z0 < 40.0) return;
+            Point3 q = ctx.Path.At(s, 0, 0);
+            double h, w;
+            ProfileDimensionParser.Parse(ctx.BalProf, out h, out w);
+            bool alongY = Math.Abs(ctx.Path.DirAt(s).Y) > 0.5, turned = ((int)ctx.Params.RailingBalusterRotation & 1) == 1;
+            ctx.Result.Beams.Add(new BeamSpec
+            {
+                Start = new Point3(q.X, q.Y, z0 - 20.0), End = new Point3(q.X, q.Y, z1 + 20.0),
+                Profile = ctx.BalProf, Material = ctx.BalMat, Name = ctx.BalName, PartPrefix = ctx.BalPre, PartStartNumber = ctx.BalNo,
+                AssemblyPrefix = ctx.AsmPrefix, AssemblyStartNumber = ctx.AsmStart, Class = ctx.BalCls,
+                PlanePosition = BeamPlane.Middle, DepthPosition = BeamDepth.Middle,
+                Rotation = (ProfileRotation)(((int)ctx.Params.RailingBalusterRotation + (alongY ? 0 : 1)) % 4),
+                CheckDir = ctx.Path.DirAt(s), CheckExtent = turned ? h : w,
+                Role = BeamRole.RailingBaluster, StartFitting = Cut(ctx, s, z0, m0), EndFitting = Cut(ctx, s, z1, m1), AssemblyGroup = ctx.AsmGroup
+            });
+        }
+
+        /// <summary>Iki dikme arasinda net acikligi verilen degeri asmayan yerler.</summary>
+        private static List<double> Spread(RailRunContext ctx, int bay, double w)
+        {
+            double a = ctx.Posts[bay].S + ctx.PostRun / 2.0, b = ctx.Posts[bay + 1].S - ctx.PostRun / 2.0, gap = Math.Max(20.0, ctx.Params.RailingBalusterMaxGap);
+            var v = new List<double>();
+            int n = (int)Math.Ceiling((b - a - gap) / (gap + w) - 1e-6);
+            if (n < 1) return v;
+            double free = (b - a - n * w) / (n + 1);
+            for (int k = 0; k < n; k++) v.Add(a + free + w / 2.0 + k * (free + w));
+            return v;
+        }
+
+        private static void Balusters(RailRunContext ctx)
+        {
+            var lines = new List<List<SZ>> { RailingRailBuilder.BottomLine(ctx) };
+            lines.AddRange(RailingRailBuilder.MidLines(ctx));
+            double w = BalusterWidth(ctx);
+            for (int i = 0; i < ctx.Posts.Count - 1; i++)
+            {
+                if (!RailingRailBuilder.BayOpen(ctx, i, lines[0])) continue;
+                foreach (double s in Spread(ctx, i, w))
+                    for (int k = 0; k < lines.Count; k++)
+                    {
+                        // Parmaklik kayitlarin arasina oturur; ara kayit varsa her aralik ayri parca
+                        double m0 = RailPath.SlopeAt(lines[k], s);
+                        double z0 = RailPath.ZAt(lines[k], s) + ctx.MidRailH / 2.0 * Math.Sqrt(1.0 + m0 * m0);
+                        double m1, z1;
+                        if (k == lines.Count - 1) { m1 = RailPath.SlopeAt(ctx.TopLine, s); z1 = TopUnder(ctx, s); }
+                        else { m1 = RailPath.SlopeAt(lines[k + 1], s); z1 = RailPath.ZAt(lines[k + 1], s) - ctx.MidRailH / 2.0 * Math.Sqrt(1.0 + m1 * m1); }
+                        Bar(ctx, s, z0, m0, z1, m1);
+                    }
+            }
+        }
+
+        /// <summary>Kollarda her basamaga, sahanlikta doseme ustune dikilen parmakliklar.</summary>
+        private static void StepBalusters(RailRunContext ctx)
         {
             StairParameters p = ctx.Params;
-            double kickTop = (p.RailingKickplateMode != RailingKickplateMode.None)
-                ? (Math.Max(0.0, p.RailingKickplateGap) + Math.Max(1.0, p.RailingKickplateHeight))
-                : 120.0;
-            double botBarClear = Math.Max(20.0, p.RailingBottomRailEnabled ? p.RailingBottomRailClearance : Math.Max(80.0, kickTop));
-            double maxGap = Math.Max(20.0, p.RailingBalusterMaxGap);
-            double latShift = RailingHelpers.GetRailLateralShift(ctx, ctx.SideSign);
-
-            for (int i = 0; i < posts.Count - 1; i++)
-            {
-                PostPlacement a = posts[i];
-                PostPlacement b = posts[i + 1];
-                double horizLen = Math.Sqrt(Math.Pow(b.BasePt.X - a.BasePt.X, 2) + Math.Pow(b.BasePt.Y - a.BasePt.Y, 2));
-                if (horizLen < maxGap * 0.8) continue;
-
-                int divs = Math.Max(2, (int)Math.Ceiling(horizLen / maxGap));
-                Vector3 segVec = (b.TopPt - a.TopPt).Normalized();
-                Vector3 sideV = new Vector3(-segVec.Y, segVec.X, 0);
-                sideV = sideV.Length < 1e-6 ? new Vector3(0, 1, 0) : sideV.Normalized();
-
-                for (int k = 1; k < divs; k++)
+            RailPath r = ctx.Path;
+            double w = BalusterWidth(ctx);
+            bool onEdge = p.StringerType == StringerType.PlateStraight && ctx.Lateral >= p.StairWidth / 2.0;
+            int per = Math.Max(1, Math.Min(4, p.RailingBalustersPerStep));
+            List<SZ> pitch = r.Line(0, 0);
+            var spots = new List<double>();
+            foreach (FlightSegment fl in ctx.Plan.Flights)
+                for (double s = 0.5; s < r.Length; s += 5.0)
                 {
-                    double t = (double)k / divs;
-                    double bx = a.BasePt.X + t * (b.BasePt.X - a.BasePt.X) + a.OutNormal.X * latShift;
-                    double by = a.BasePt.Y + t * (b.BasePt.Y - a.BasePt.Y) + a.OutNormal.Y * latShift;
-                    double zBot = (a.BasePt.Z + t * (b.BasePt.Z - a.BasePt.Z)) + botBarClear + ctx.MidRailH * 0.5;
-                    double zTop = (a.TopPt.Z + t * (b.TopPt.Z - a.TopPt.Z)) - ctx.TopRailH * 0.5;
-                    if (zTop - zBot < 40.0) continue;
+                    // Kolun hat uzerindeki baslangici
+                    FlightSegment f; double x;
+                    if (!RailingPostPlanner.OnFlight(ctx.Plan, r.At(s, 0, 0), r.DirAt(s), ctx.Lateral, out f, out x) || f != fl) continue;
+                    double s0 = s - x;
+                    for (int i = 0; i < fl.TreadCount; i++)
+                        for (int k = 0; k < per; k++) spots.Add(s0 + (i + (k + 0.5) / per) * fl.Going);
+                    break;
+                }
+            for (int i = 0; i < ctx.Posts.Count - 1; i++)
+                if (r.IsGuarded(ctx.Posts[i].S, ctx.Posts[i + 1].S) && r.SpanAt(0.5 * (ctx.Posts[i].S + ctx.Posts[i + 1].S)).IsLanding)
+                    foreach (double s in Spread(ctx, i, w)) if (r.SpanAt(s).IsLanding) spots.Add(s);
 
+            double min = (ctx.PostRun + w) / 2.0 + 5.0;
+            foreach (double s0 in spots)
+            {
+                double s = s0;
+                foreach (PostPlacement pp in ctx.Posts) if (Math.Abs(pp.S - s) < min) { s = pp.S + (s >= pp.S ? min : -min); break; }
+                double m0 = 0, z0;
+                if (onEdge) { m0 = RailPath.SlopeAt(pitch, s); z0 = RailPath.ZAt(pitch, s) + RailingHelpers.PlateLift(p, m0); }
+                else
+                {
+                    string c;
+                    z0 = RailingMountBuilder.SurfaceZ(ctx, new PostPlacement { S = s, P = r.At(s, 0, RailPath.ZAt(pitch, s)), Run = r.DirAt(s) }, out c);
+                }
+                Bar(ctx, s, z0, m0, TopUnder(ctx, s), RailPath.SlopeAt(ctx.TopLine, s));
+            }
+        }
+
+        private static void Panels(RailRunContext ctx)
+        {
+            StairParameters p = ctx.Params;
+            bool glass = p.RailingInfill == RailingInfillType.GlassPanel;
+            double gap = Math.Max(glass ? 10.0 : 8.0, p.RailingPanelGap);
+            double thk = p.RailingPanelThickness > 0.5 ? p.RailingPanelThickness : (glass ? 12.0 : 3.0);
+            string mat = string.IsNullOrEmpty(p.RailingPanelMaterial) ? (glass ? "GLASS" : ctx.MidMat) : p.RailingPanelMaterial;
+            string cls = string.IsNullOrEmpty(p.RailingPanelClass) ? "12" : p.RailingPanelClass;
+            string frame = string.IsNullOrEmpty(p.RailingPanelFrameProfile) ? "P25*25*2" : p.RailingPanelFrameProfile;
+            double fh, fw;
+            ProfileDimensionParser.Parse(frame, out fh, out fw);
+            bool rail = RailingRailBuilder.HasBottomRail(p);
+            double lf = rail ? RailingRailBuilder.BottomAxis(ctx, false) + ctx.MidRailH / 2.0 + gap : Math.Max(80.0, RailingRailBuilder.Clear(ctx, false) + gap);
+            double ll = rail ? RailingRailBuilder.BottomAxis(ctx, true) + ctx.MidRailH / 2.0 + gap : Math.Max(80.0, RailingRailBuilder.Clear(ctx, true) + gap);
+            List<SZ> bot = ctx.Path.Line(lf, ll);
+            double slope = ctx.Plan.RiserInfo.RiserHeight / Math.Max(1.0, ctx.Plan.RiserInfo.ActualGoing);
+            double under = ctx.TopRailH / 2.0 * Math.Sqrt(1.0 + slope * slope) + gap;
+
+            for (int i = 0; i < ctx.Posts.Count - 1; i++)
+            {
+                double sa = ctx.Posts[i].S, sb = ctx.Posts[i + 1].S;
+                if (ctx.Path.HasCornerBetween(sa, sb) || !RailingRailBuilder.BayOpen(ctx, i, bot) || RailPath.HasJump(ctx.TopLine, sa, sb)) continue;
+                double a = sa + ctx.PostRun / 2.0 + gap, b = sb - ctx.PostRun / 2.0 - gap;
+                if (b - a < 60.0) continue;
+
+                if (glass)
+                {
+                    ctx.Result.Plates.Add(Sheet(ctx, bot, a, b, 0, under, 0, thk, mat, "CAM_PANEL", "CM", cls));
+                    foreach (int e in new[] { 0, 1 })
+                    {
+                        double s = e == 0 ? a : b, from = e == 0 ? sa + ctx.PostRun / 2.0 : sb - ctx.PostRun / 2.0, to = e == 0 ? a + 30.0 : b - 30.0;
+                        double zl = RailPath.ZAt(bot, s) + 110.0, zh = RailPath.ZAt(ctx.TopLine, s) - under - 110.0;
+                        foreach (double z in new[] { zl, zh })
+                            foreach (int f in new[] { -1, 1 })
+                                ctx.Result.Plates.Add(RailingHelpers.Plate(ctx, ctx.Path.At((from + to) / 2.0, f * (thk / 2.0 + 4.0), z), ctx.Path.DirAt(s), Math.Abs(to - from) / 2.0, Up, 22.5, 8.0,
+                                    ctx.TopMat, "CAM_KLIPS", "CK", 1, "3", null));
+                    }
+                    continue;
+                }
+
+                // Kaset: cevre cercevesi + icine oturan sac + dikmeye dort kulak
+                double hw = fw / 2.0, k = Math.Sqrt(1.0 + slope * slope);
+                var part = new RailingRailBuilder.RailPart { Prof = frame, Mat = ctx.MidMat, Cls = ctx.MidCls, Name = "KASET_CERC", Pre = "KC", Side = fw };
+                List<SZ> lo = Shift(bot, fh / 2.0 * k), hi = Shift(ctx.TopLine, -under - fh / 2.0 * k);
+                RailingRailBuilder.Between(ctx, lo, a + fw, b - fw, 0, part, BeamRole.RailingPanelFrame);
+                RailingRailBuilder.Between(ctx, hi, a + fw, b - fw, 0, part, BeamRole.RailingPanelFrame);
+                foreach (double s in new[] { a + hw, b - hw })
+                {
+                    double z0 = RailPath.ZAt(bot, s), z1 = RailPath.ZAt(ctx.TopLine, s) - under;
+                    Point3 q = ctx.Path.At(s, 0, 0);
                     ctx.Result.Beams.Add(new BeamSpec
                     {
-                        Start = new Point3(bx, by, zBot - 30.0),
-                        End = new Point3(bx, by, zTop + 30.0),
-                        Profile = ctx.BalProf,
-                        Material = ctx.BalMat,
-                        Name = ctx.BalName,
-                        PartPrefix = ctx.BalPre,
-                        PartStartNumber = ctx.BalNo,
-                        AssemblyPrefix = ctx.AsmPrefix,
-                        AssemblyStartNumber = ctx.AsmStart,
-                        Class = ctx.BalCls,
-                        PlanePosition = BeamPlane.Middle,
-                        DepthPosition = BeamDepth.Middle,
-                        Rotation = p.RailingBalusterRotation,
-                        Role = BeamRole.RailingBaluster,
-                        StartFitting = new PlaneSpec { Origin = new Point3(bx, by, zBot), AxisX = segVec, AxisY = sideV },
-                        EndFitting = new PlaneSpec { Origin = new Point3(bx, by, zTop), AxisX = segVec, AxisY = sideV },
-                        AssemblyGroup = ctx.AsmGroup,
-                        IsGroupMainPart = false
+                        Start = new Point3(q.X, q.Y, z0 - 20.0), End = new Point3(q.X, q.Y, z1 + 20.0), Profile = frame, Material = part.Mat, Name = part.Name, PartPrefix = part.Pre,
+                        AssemblyPrefix = ctx.AsmPrefix, AssemblyStartNumber = ctx.AsmStart, Class = part.Cls, PlanePosition = BeamPlane.Middle, DepthPosition = BeamDepth.Middle,
+                        Role = BeamRole.RailingPanelFrame, StartFitting = Cut(ctx, s, z0, RailPath.SlopeAt(bot, s)), EndFitting = Cut(ctx, s, z1, RailPath.SlopeAt(ctx.TopLine, s)), AssemblyGroup = ctx.AsmGroup
                     });
                 }
-            }
-        }
-
-        /// <summary>
-        /// Her basamaga dogrudan dikilen parmakliklar (1..4 adet/basamak), ustte egimli kupesteye gonye kesimli.
-        /// </summary>
-        private static void EmitStepMountedBalusters(RailRunContext ctx, List<RailNode> chain)
-        {
-            StairParameters p = ctx.Params;
-            int perStep = Math.Max(1, Math.Min(4, p.RailingBalustersPerStep));
-            double latDist = RailingHelpers.GetLateralOffsetFromCenter(p, ctx.FlightMount);
-            double yOff = ctx.SideSign * latDist;
-            double flightH = ctx.FlightHeight;
-
-            for (int fIdx = 0; fIdx < ctx.Plan.Flights.Count; fIdx++)
-            {
-                FlightSegment fl = ctx.Plan.Flights[fIdx];
-                double slope = fl.RiserHeight / Math.Max(1.0, fl.Going);
-                Vector3 segVec = new Vector3(fl.DirX.X, fl.DirX.Y, slope).Normalized();
-                Vector3 sideV = new Vector3(fl.DirY.X, fl.DirY.Y, 0).Normalized();
-                double topLift = RailingHelpers.GetStraightPlateTopLift(p, ctx.FlightMount, false, slope);
-
-                for (int s = 0; s < fl.TreadCount; s++)
+                ctx.Result.Plates.Add(Sheet(ctx, bot, a + fw, b - fw, fh * k, under + fh * k, 0, thk, mat, "KASET_PANEL", "PN", cls));
+                foreach (int e in new[] { 0, 1 })
                 {
-                    double zStep = (s + 1) * fl.RiserHeight;
-                    for (int k = 0; k < perStep; k++)
-                    {
-                        double frac = (k + 0.5) / perStep;
-                        double xLocal = s * fl.Going + frac * fl.Going;
-                        Point3 basePt = fl.ToWorld(xLocal, yOff, zStep);
-                        double zBot = basePt.Z + topLift;
-                        // Egimli kupeste cizgisinin xLocal noktasindaki kotu
-                        double zNosingLine = fl.Origin.Z + slope * (xLocal + p.TreadNosing) + fl.RiserHeight;
-                        double zTop = zNosingLine + flightH - ctx.TopRailH * 0.5;
-                        if (zTop - zBot < 60.0) continue;
-
-                        ctx.Result.Beams.Add(new BeamSpec
-                        {
-                            Start = new Point3(basePt.X, basePt.Y, zBot - 20.0),
-                            End = new Point3(basePt.X, basePt.Y, zTop + 30.0),
-                            Profile = ctx.BalProf,
-                            Material = ctx.BalMat,
-                            Name = ctx.BalName,
-                            PartPrefix = ctx.BalPre,
-                            PartStartNumber = ctx.BalNo,
-                            AssemblyPrefix = ctx.AsmPrefix,
-                            AssemblyStartNumber = ctx.AsmStart,
-                            Class = ctx.BalCls,
-                            PlanePosition = BeamPlane.Middle,
-                            DepthPosition = BeamDepth.Middle,
-                            Rotation = p.RailingBalusterRotation,
-                            Role = BeamRole.RailingBaluster,
-                            StartFitting = new PlaneSpec { Origin = new Point3(basePt.X, basePt.Y, zBot), AxisX = new Vector3(1, 0, 0), AxisY = new Vector3(0, 1, 0) },
-                            EndFitting = new PlaneSpec { Origin = new Point3(basePt.X, basePt.Y, zTop), AxisX = segVec, AxisY = sideV },
-                            AssemblyGroup = ctx.AsmGroup,
-                            IsGroupMainPart = false
-                        });
-                    }
+                    double s = e == 0 ? a : b, from = e == 0 ? sa + ctx.PostRun / 2.0 : sb - ctx.PostRun / 2.0;
+                    foreach (double z in new[] { RailPath.ZAt(bot, s) + 80.0, RailPath.ZAt(ctx.TopLine, s) - under - 80.0 })
+                        ctx.Result.Plates.Add(RailingHelpers.Plate(ctx, ctx.Path.At((from + s) / 2.0, 0, z), ctx.Path.DirAt(s), Math.Abs(s - from) / 2.0, Up, 20.0, 8.0, ctx.MidMat, "PANEL_KULAK", "PK", 1, ctx.MidCls, null));
                 }
             }
         }
 
-        /// <summary>
-        /// Kaset Cerceveli Hasir Tel / Perfore Sac Panel: dikmeler arasi cevre cercevesi + ic panel + 4 kulakcik/civata.
-        /// </summary>
-        private static void EmitFramedMeshPanels(RailRunContext ctx, List<PostPlacement> posts)
+        private static List<SZ> Shift(List<SZ> l, double dz)
+        {
+            var r = new List<SZ>();
+            foreach (SZ q in l) r.Add(new SZ(q.S, q.Z + dz));
+            return r;
+        }
+
+        /// <summary>Alt cizgi ile kupeste arasinda, kirilmalari izleyen dusey sac.</summary>
+        private static ContourPlateSpec Sheet(RailRunContext ctx, List<SZ> bot, double a, double b, double upBot, double downTop, double lateral, double thk, string mat, string name, string pre, string cls)
+        {
+            ContourPlateSpec pl = RailingHelpers.Plate(ctx, new Point3(0, 0, 0), Up, 1, Up, 1, thk, mat, name, pre, 1, cls, null);
+            pl.Points = ctx.Path.Polyline(bot, a, b, lateral, upBot);
+            List<Point3> top = ctx.Path.Polyline(ctx.TopLine, a, b, lateral, -downTop);
+            top.Reverse();
+            pl.Points.AddRange(top);
+            return pl;
+        }
+
+        /// <summary>Tekmelik dikmelerin ic yuzunde kesintisiz gider.</summary>
+        private static void Kickplate(RailRunContext ctx)
         {
             StairParameters p = ctx.Params;
-            double gap = Math.Max(8.0, p.RailingPanelGap);
-            double halfPost = Math.Max(ctx.PostH, ctx.PostW) * 0.5;
-            double insetH = halfPost + gap;
-            double botClear = Math.Max(80.0, p.RailingBottomRailEnabled ? p.RailingBottomRailClearance : 120.0);
-            string frmProf = string.IsNullOrEmpty(p.RailingPanelFrameProfile) ? "L25*25*3" : p.RailingPanelFrameProfile;
-            double panThk = p.RailingPanelThickness > 0.5 ? p.RailingPanelThickness : 3.0;
-            string panMat = string.IsNullOrEmpty(p.RailingPanelMaterial) ? ctx.MidMat : p.RailingPanelMaterial;
-            string panCls = string.IsNullOrEmpty(p.RailingPanelClass) ? "12" : p.RailingPanelClass;
+            if (p.RailingKickplateMode == RailingKickplateMode.None || p.RailingKickplateHeight <= 1.0 || p.RailingKickplateThickness <= 0.5) return;
+            RailPath r = ctx.Path;
+            bool all = p.RailingKickplateMode == RailingKickplateMode.AllFlightsAndLandings;
+            double g = Math.Max(0.0, p.RailingKickplateGap), h = p.RailingKickplateHeight, thk = p.RailingKickplateThickness;
+            double lat = -(ctx.PostLat + thk) / 2.0;
+            double slope = ctx.Plan.RiserInfo.RiserHeight / Math.Max(1.0, ctx.Plan.RiserInfo.ActualGoing);
+            List<SZ> line = r.Line(RailingHelpers.PlateLift(p, slope) + g, RailingHelpers.PlateLift(p, 0) + g);
 
-            for (int i = 0; i < posts.Count - 1; i++)
+            var cuts = new List<double> { r.A - ctx.PostRun / 2.0, r.B + ctx.PostRun / 2.0 };
+            foreach (SZ q in line) cuts.Add(q.S);
+            for (int i = 1; i < r.VS.Count - 1; i++) cuts.Add(r.VS[i]);
+            foreach (RailSpan sp in r.Spans) { cuts.Add(sp.S0); cuts.Add(sp.S1); }
+            cuts.Sort();
+            for (int i = 0; i < cuts.Count - 1; i++)
             {
-                PostPlacement a = posts[i];
-                PostPlacement b = posts[i + 1];
-                double dx = b.BasePt.X - a.BasePt.X, dy = b.BasePt.Y - a.BasePt.Y, dz = b.BasePt.Z - a.BasePt.Z;
-                double hLen = Math.Sqrt(dx * dx + dy * dy);
-                if (hLen < insetH * 2.0 + 80.0) continue;
-
-                double t1 = insetH / hLen;
-                double t2 = 1.0 - insetH / hLen;
-
-                Point3 pBL = new Point3(a.BasePt.X + t1 * dx, a.BasePt.Y + t1 * dy, a.BasePt.Z + t1 * dz + botClear);
-                Point3 pBR = new Point3(a.BasePt.X + t2 * dx, a.BasePt.Y + t2 * dy, a.BasePt.Z + t2 * dz + botClear);
-                Point3 pTR = new Point3(a.TopPt.X + t2 * (b.TopPt.X - a.TopPt.X), a.TopPt.Y + t2 * (b.TopPt.Y - a.TopPt.Y), a.TopPt.Z + t2 * (b.TopPt.Z - a.TopPt.Z) - ctx.TopRailH - gap);
-                Point3 pTL = new Point3(a.TopPt.X + t1 * (b.TopPt.X - a.TopPt.X), a.TopPt.Y + t1 * (b.TopPt.Y - a.TopPt.Y), a.TopPt.Z + t1 * (b.TopPt.Z - a.TopPt.Z) - ctx.TopRailH - gap);
-
-                if (pTL.Z - pBL.Z < 80.0 || pTR.Z - pBR.Z < 80.0) continue;
-
-                // 4 cevre cerceve profili (Alt, Ust, Sol, Sag)
-                EmitPanelFrameBeam(ctx, pBL, pBR, frmProf);
-                EmitPanelFrameBeam(ctx, pTL, pTR, frmProf);
-                EmitPanelFrameBeam(ctx, pBL, pTL, frmProf);
-                EmitPanelFrameBeam(ctx, pBR, pTR, frmProf);
-
-                // Ic hasir / perfore sac plakasi
-                ctx.Result.Plates.Add(new ContourPlateSpec
-                {
-                    Points = new List<Point3> { pBL, pBR, pTR, pTL },
-                    Thickness = panThk,
-                    Material = panMat,
-                    Name = "KASET_PANEL",
-                    PartPrefix = "PN",
-                    PartStartNumber = 1,
-                    AssemblyPrefix = ctx.AsmPrefix,
-                    AssemblyStartNumber = ctx.AsmStart,
-                    Class = panCls,
-                    DepthPosition = BeamDepth.Middle,
-                    AssemblyGroup = ctx.AsmGroup,
-                    IsGroupMainPart = false
-                });
-
-                // 4 baglanti kulakcigi (sol-alt, sol-ust, sag-alt, sag-ust)
-                Vector3 horizU = new Vector3(dx / hLen, dy / hLen, 0);
-                EmitPanelTab(ctx, new Point3(a.BasePt.X, a.BasePt.Y, pBL.Z + 60.0), new Point3(pBL.X, pBL.Y, pBL.Z + 60.0), horizU, "TAB_" + i + "_0");
-                EmitPanelTab(ctx, new Point3(a.BasePt.X, a.BasePt.Y, pTL.Z - 60.0), new Point3(pTL.X, pTL.Y, pTL.Z - 60.0), horizU, "TAB_" + i + "_1");
-                EmitPanelTab(ctx, new Point3(b.BasePt.X, b.BasePt.Y, pBR.Z + 60.0), new Point3(pBR.X, pBR.Y, pBR.Z + 60.0), horizU, "TAB_" + i + "_2");
-                EmitPanelTab(ctx, new Point3(b.BasePt.X, b.BasePt.Y, pTR.Z - 60.0), new Point3(pTR.X, pTR.Y, pTR.Z - 60.0), horizU, "TAB_" + i + "_3");
+                double a = cuts[i], b = cuts[i + 1], mid = (a + b) / 2.0;
+                if (b - a < 20.0 || mid < cutsMin(r, ctx) || mid > cutsMax(r, ctx) || !r.IsGuarded(a, b)) continue;
+                double m = RailPath.SlopeAt(line, mid);
+                if (!all && (!r.SpanAt(mid).IsLanding || Math.Abs(m) > 0.01)) continue;
+                double za = RailPath.ZAt(line, mid) + m * (a - mid), zb = RailPath.ZAt(line, mid) + m * (b - mid);
+                // Koseye 21 mm'den yakin ofsetli noktalar gonye noktasina tasinir
+                Point3 pa = r.At(a, lat, za), pb = r.At(b, lat, zb);
+                if (MountHosts.Dot(pb - pa, r.DirAt(mid)) < 20.0) continue;
+                ContourPlateSpec pl = RailingHelpers.Plate(ctx, pa, Up, 1, Up, 1, thk, ctx.TopMat, string.IsNullOrEmpty(p.RailingKickplateName) ? "TEKMELIK" : p.RailingKickplateName,
+                    string.IsNullOrEmpty(p.RailingKickplatePartPrefix) ? "KT" : p.RailingKickplatePartPrefix, 1, string.IsNullOrEmpty(p.RailingKickplateClass) ? ctx.TopCls : p.RailingKickplateClass, null);
+                pl.Points = new List<Point3> { pa, pb, new Point3(pb.X, pb.Y, zb + h), new Point3(pa.X, pa.Y, za + h) };
+                ctx.Result.Plates.Add(pl);
             }
         }
 
-        /// <summary>
-        /// Cam Panel Korkuluk: egimli trapez cam ContourPlate + dikme basina 2'ser adet (panel basina 4 adet) Cam D-Klipsi.
-        /// </summary>
-        private static void EmitGlassPanels(RailRunContext ctx, List<PostPlacement> posts)
-        {
-            StairParameters p = ctx.Params;
-            double gap = Math.Max(10.0, p.RailingPanelGap);
-            double halfPost = Math.Max(ctx.PostH, ctx.PostW) * 0.5;
-            double insetH = halfPost + gap;
-            double botClear = Math.Max(50.0, p.RailingBottomRailEnabled ? p.RailingBottomRailClearance : 80.0);
-            double glassThk = p.RailingPanelThickness > 2.0 ? p.RailingPanelThickness : 12.0;
-            string glassMat = string.IsNullOrEmpty(p.RailingPanelMaterial) ? "GLASS" : p.RailingPanelMaterial;
-            string glassCls = string.IsNullOrEmpty(p.RailingPanelClass) ? "12" : p.RailingPanelClass;
-
-            for (int i = 0; i < posts.Count - 1; i++)
-            {
-                PostPlacement a = posts[i];
-                PostPlacement b = posts[i + 1];
-                double dx = b.BasePt.X - a.BasePt.X, dy = b.BasePt.Y - a.BasePt.Y, dz = b.BasePt.Z - a.BasePt.Z;
-                double hLen = Math.Sqrt(dx * dx + dy * dy);
-                if (hLen < insetH * 2.0 + 80.0) continue;
-
-                double t1 = insetH / hLen;
-                double t2 = 1.0 - insetH / hLen;
-
-                Point3 pBL = new Point3(a.BasePt.X + t1 * dx, a.BasePt.Y + t1 * dy, a.BasePt.Z + t1 * dz + botClear);
-                Point3 pBR = new Point3(a.BasePt.X + t2 * dx, a.BasePt.Y + t2 * dy, a.BasePt.Z + t2 * dz + botClear);
-                Point3 pTR = new Point3(a.TopPt.X + t2 * (b.TopPt.X - a.TopPt.X), a.TopPt.Y + t2 * (b.TopPt.Y - a.TopPt.Y), a.TopPt.Z + t2 * (b.TopPt.Z - a.TopPt.Z) - ctx.TopRailH - gap);
-                Point3 pTL = new Point3(a.TopPt.X + t1 * (b.TopPt.X - a.TopPt.X), a.TopPt.Y + t1 * (b.TopPt.Y - a.TopPt.Y), a.TopPt.Z + t1 * (b.TopPt.Z - a.TopPt.Z) - ctx.TopRailH - gap);
-
-                if (pTL.Z - pBL.Z < 80.0 || pTR.Z - pBR.Z < 80.0) continue;
-
-                ctx.Result.Plates.Add(new ContourPlateSpec
-                {
-                    Points = new List<Point3> { pBL, pBR, pTR, pTL },
-                    Thickness = glassThk,
-                    Material = glassMat,
-                    Name = "CAM_PANEL",
-                    PartPrefix = "CM",
-                    PartStartNumber = 1,
-                    AssemblyPrefix = ctx.AsmPrefix,
-                    AssemblyStartNumber = ctx.AsmStart,
-                    Class = glassCls,
-                    DepthPosition = BeamDepth.Middle,
-                    AssemblyGroup = ctx.AsmGroup,
-                    IsGroupMainPart = false
-                });
-
-                // 4 adet Cam D-Klips (panel basina 4 tutucu)
-                Vector3 horizU = new Vector3(dx / hLen, dy / hLen, 0);
-                EmitGlassClamp(ctx, new Point3(a.BasePt.X, a.BasePt.Y, pBL.Z + 110.0), horizU, +1);
-                EmitGlassClamp(ctx, new Point3(a.BasePt.X, a.BasePt.Y, pTL.Z - 110.0), horizU, +1);
-                EmitGlassClamp(ctx, new Point3(b.BasePt.X, b.BasePt.Y, pBR.Z + 110.0), horizU, -1);
-                EmitGlassClamp(ctx, new Point3(b.BasePt.X, b.BasePt.Y, pTR.Z - 110.0), horizU, -1);
-            }
-        }
-
-        private static void EmitPanelFrameBeam(RailRunContext ctx, Point3 s, Point3 e, string prof)
-        {
-            if (s.DistanceTo(e) < 10.0) return;
-            ctx.Result.Beams.Add(new BeamSpec
-            {
-                Start = s,
-                End = e,
-                Profile = prof,
-                Material = ctx.MidMat,
-                Name = "KASET_CERC",
-                PartPrefix = "KC",
-                PartStartNumber = 1,
-                AssemblyPrefix = ctx.AsmPrefix,
-                AssemblyStartNumber = ctx.AsmStart,
-                Class = ctx.MidCls,
-                PlanePosition = BeamPlane.Middle,
-                DepthPosition = BeamDepth.Middle,
-                Rotation = ProfileRotation.Top,
-                Role = BeamRole.RailingPanelFrame,
-                AssemblyGroup = ctx.AsmGroup,
-                IsGroupMainPart = false
-            });
-        }
-
-        private static void EmitPanelTab(RailRunContext ctx, Point3 pPost, Point3 pFrame, Vector3 horizU, string tagSuffix)
-        {
-            if (pPost.DistanceTo(pFrame) < 4.0) return;
-            ctx.Result.Beams.Add(new BeamSpec
-            {
-                Start = pPost,
-                End = pFrame,
-                Profile = "PL8*40",
-                Material = ctx.MidMat,
-                Name = "PANEL_KULAK",
-                PartPrefix = "PK",
-                PartStartNumber = 1,
-                AssemblyPrefix = ctx.AsmPrefix,
-                AssemblyStartNumber = ctx.AsmStart,
-                Class = ctx.MidCls,
-                PlanePosition = BeamPlane.Middle,
-                DepthPosition = BeamDepth.Middle,
-                Rotation = ProfileRotation.Top,
-                Role = BeamRole.RailingBracket,
-                AssemblyGroup = ctx.AsmGroup,
-                IsGroupMainPart = false,
-                PartTag = "RL_" + ctx.SideKey + "_" + tagSuffix
-            });
-        }
-
-        private static void EmitGlassClamp(RailRunContext ctx, Point3 postPt, Vector3 horizU, int dirSign)
-        {
-            Point3 pEnd = new Point3(postPt.X + horizU.X * (dirSign * 55.0), postPt.Y + horizU.Y * (dirSign * 55.0), postPt.Z);
-            ctx.Result.Beams.Add(new BeamSpec
-            {
-                Start = postPt,
-                End = pEnd,
-                Profile = "PL26*45",
-                Material = ctx.TopMat,
-                Name = "CAM_KLIPS",
-                PartPrefix = "CK",
-                PartStartNumber = 1,
-                AssemblyPrefix = ctx.AsmPrefix,
-                AssemblyStartNumber = ctx.AsmStart,
-                Class = "3",
-                PlanePosition = BeamPlane.Middle,
-                DepthPosition = BeamDepth.Middle,
-                Rotation = ProfileRotation.Top,
-                Role = BeamRole.RailingBracket,
-                AssemblyGroup = ctx.AsmGroup,
-                IsGroupMainPart = false
-            });
-        }
-
-        private static void EmitKickplate(RailRunContext ctx, List<RailNode> chain)
-        {
-            StairParameters p = ctx.Params;
-            if (p.RailingKickplateMode == RailingKickplateMode.None || p.RailingKickplateHeight <= 1.0 || p.RailingKickplateThickness <= 0.5)
-                return;
-
-            double kGap = Math.Max(0.0, p.RailingKickplateGap);
-            double kH = p.RailingKickplateHeight;
-            double kThk = p.RailingKickplateThickness;
-            string kCls = string.IsNullOrEmpty(p.RailingKickplateClass) ? ctx.TopCls : p.RailingKickplateClass;
-            string kName = string.IsNullOrEmpty(p.RailingKickplateName) ? "TEKMELIK" : p.RailingKickplateName;
-            string kPre = string.IsNullOrEmpty(p.RailingKickplatePartPrefix) ? "KT" : p.RailingKickplatePartPrefix;
-
-            for (int i = 0; i < chain.Count - 1; i++)
-            {
-                RailNode a = chain[i];
-                RailNode b = chain[i + 1];
-                bool isFlat = a.IsLanding && b.IsLanding && Math.Abs(a.BasePt.Z - b.BasePt.Z) < 1.0;
-                if (p.RailingKickplateMode == RailingKickplateMode.LandingsOnly && !isFlat) continue;
-                if (a.BasePt.DistanceTo(b.BasePt) < 20.0) continue;
-
-                RailingMountType segMount = isFlat ? ctx.LandingMount : ctx.FlightMount;
-                double hLen = Math.Sqrt(Math.Pow(b.BasePt.X - a.BasePt.X, 2) + Math.Pow(b.BasePt.Y - a.BasePt.Y, 2));
-                double slp = (hLen > 1e-6) ? (b.BasePt.Z - a.BasePt.Z) / hLen : 0.0;
-                double lift = RailingHelpers.GetStraightPlateTopLift(p, segMount, isFlat, slp);
-
-                ctx.Result.Plates.Add(new ContourPlateSpec
-                {
-                    Points = new List<Point3>
-                    {
-                        new Point3(a.BasePt.X, a.BasePt.Y, a.BasePt.Z + lift + kGap),
-                        new Point3(b.BasePt.X, b.BasePt.Y, b.BasePt.Z + lift + kGap),
-                        new Point3(b.BasePt.X, b.BasePt.Y, b.BasePt.Z + lift + kGap + kH),
-                        new Point3(a.BasePt.X, a.BasePt.Y, a.BasePt.Z + lift + kGap + kH)
-                    },
-                    Thickness = kThk,
-                    Material = ctx.TopMat,
-                    Name = kName,
-                    PartPrefix = kPre,
-                    PartStartNumber = 1,
-                    AssemblyPrefix = ctx.AsmPrefix,
-                    AssemblyStartNumber = ctx.AsmStart,
-                    Class = kCls,
-                    DepthPosition = BeamDepth.Middle,
-                    AssemblyGroup = ctx.AsmGroup,
-                    IsGroupMainPart = false
-                });
-            }
-        }
+        private static double cutsMin(RailPath r, RailRunContext ctx) { return r.A - ctx.PostRun / 2.0; }
+        private static double cutsMax(RailPath r, RailRunContext ctx) { return r.B + ctx.PostRun / 2.0; }
     }
 }

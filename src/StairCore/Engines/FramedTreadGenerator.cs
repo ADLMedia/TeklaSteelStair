@@ -141,7 +141,8 @@ namespace StairCore.Engines
                                 Class = covCls,
                                 DepthPosition = BeamDepth.Behind,
                                 AssemblyGroup = groupId,
-                                IsGroupMainPart = false
+                                IsGroupMainPart = false,
+                                PartTag = "CVR_" + groupId
                             });
                         }
                     }
@@ -225,7 +226,8 @@ namespace StairCore.Engines
                             Class = covCls,
                             DepthPosition = BeamDepth.Behind,
                             AssemblyGroup = groupId,
-                            IsGroupMainPart = false
+                            IsGroupMainPart = false,
+                                PartTag = "CVR_" + groupId
                         });
                     }
                 }
@@ -283,8 +285,8 @@ namespace StairCore.Engines
             {
                 int cnt = ws.Polygon.Count;
                 if (cnt < 3) return;
-                Point3 oppA = ws.Polygon[1];
-                Point3 oppB = ws.Polygon[cnt - 1];
+                Point3 oppA = ws.FrontOuter;
+                Point3 oppB = ws.BackOuter;
                 for (int k = 1; k <= nStiff; k++)
                 {
                     double t = (double)k / (nStiff + 1);
@@ -629,7 +631,7 @@ namespace StairCore.Engines
                 });
                 if (ws.Polygon.Count >= 2)
                 {
-                    Point3 a = ws.Polygon[0], b = ws.Polygon[1];
+                    Point3 a = ws.Pivot, b = ws.FrontOuter;
                     res.Plates.Add(new ContourPlateSpec
                     {
                         Points = new List<Point3>

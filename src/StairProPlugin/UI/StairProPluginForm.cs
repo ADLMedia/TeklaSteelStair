@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
 using StairCore.Engines;
+using StairCore.Models;
 using StairProPlugin.Localization;
 using StairProPlugin.Plugin;
 using StairProPlugin.UI.Controls;
@@ -55,7 +56,7 @@ namespace StairProPlugin.UI
         // --- Sekme 1: Genel Geometri ---
         private StairImageComboBox _cmbLayout;
         private ComboBox _cmbUseCustomElev, _cmbAutoRiser, _cmbAutoGoing, _cmbTopTread, _cmbAnchorMode;
-        private TextBox _txtStartElev, _txtEndElev, _txtRiserCount, _txtStairWidth, _txtGoing,
+        private TextBox _txtStartElev, _txtEndElev, _txtRiserCount, _txtStairWidth, _txtGoing, _txtFirstRiserAdd,
                         _txtFirstFlight, _txtLandingLength, _txtFlightGap;
 
         // --- Sekme 2: Limon Kirisleri ---
@@ -140,7 +141,7 @@ namespace StairProPlugin.UI
 
         // --- Tekla Modify filtre onay kutulari (StairProPluginData ile birebir 280 == 280 eslesme) ---
         private CheckBox _chkLayout, _chkUseCustomElev, _chkStartElev, _chkEndElev, _chkAutoRiser, _chkRiserCount,
-                         _chkStairWidth, _chkGoing, _chkAutoGoing, _chkTopTread, _chkFirstFlight, _chkLandingLength, _chkFlightGap, _chkAnchorMode;
+                         _chkStairWidth, _chkGoing, _chkFirstRiserAdd, _chkAutoGoing, _chkTopTread, _chkFirstFlight, _chkLandingLength, _chkFlightGap, _chkAnchorMode;
         private CheckBox _chkStringer, _chkStrJoint, _chkSupportType, _chkStringerProfile, _chkStringerMaterial, _chkStringerRot, _chkStringerClass, _chkStringerName,
                          _chkPedestalProfile, _chkPedestalMaterial, _chkPedestalRot, _chkPedestalClass, _chkPedestalName,
                          _chkStrPartPre, _chkStrPartNo, _chkPedPartPre, _chkPedPartNo, _chkStrAsmPre, _chkStrAsmNo,
@@ -730,6 +731,12 @@ namespace StairProPlugin.UI
             _lblSummaryLine2 = new Label { Location = new Point(12, 54), Size = new Size(428, 24), Font = new Font("Segoe UI", 8.8f, FontStyle.Bold), ForeColor = Color.FromArgb(11, 114, 133) };
             grpSum.Controls.Add(_lblSummaryLine1);
             grpSum.Controls.Add(_lblSummaryLine2);
+
+            GroupBox grpFirst = AddLocalizedGroup(_tabGeo, "GrpFirstRiser", 496, 426, 452, 94);
+            AddRowText(_tabGeo, grpFirst, ref _txtFirstRiserAdd, ref _chkFirstRiserAdd, "FirstRiserAdd", "FirstRiserAdd", "Distance", 20, "0", 80);
+            _txtFirstRiserAdd.TextChanged += delegate { if (!_loading) UpdateRiserHint(); };
+            Label lblFirst = AddLocalizedLabel(grpFirst, "FirstRiserHint", 12, 48, 430, 42, new Font("Segoe UI", 8.0f));
+            lblFirst.ForeColor = SystemColors.GrayText;
         }
 
         // ============================================================
@@ -1372,7 +1379,7 @@ namespace StairProPlugin.UI
 
             AddPlatePartRow(_tabRailPosts, grpPlt, 38, "RowRailMntPlt",
                 ref _txtRlPltThk, ref _chkRlPltThk, "RlPltThk", "10",
-                ref _txtRlPltW, ref _chkRlPltW, "RlPltW", "100",
+                ref _txtRlPltW, ref _chkRlPltW, "RlPltW", "120",
                 ref _txtRlPltL, ref _chkRlPltL, "RlPltL", "160",
                 ref _txtRlPltMat, ref _chkRlPltMat, "RlPltMat", "S235JR",
                 ref _txtRlPltCls, ref _chkRlPltCls, "RlPltCls", "3",
@@ -1390,6 +1397,7 @@ namespace StairProPlugin.UI
             _cmbRlMountType.AddItem(T("RlMnt4"), "rl_mount_standoff");
             _cmbRlMountType.AddItem(T("RlMnt5"), "rl_mount_treadside");
             _cmbRlMountType.AddItem(T("RlMnt6"), "rl_mount_angle");
+            _cmbRlMountType.AddItem(T("RlMnt7"), "rl_mount_treadside");
             _cmbRlMountType.SelectedIndex = 0;
             _cmbRlMountType.SelectedIndexChanged += delegate { UpdateFieldStates(); };
 
@@ -1408,7 +1416,7 @@ namespace StairProPlugin.UI
             AddInlineText(_tabRailPosts, grpMnt, ref _txtRlBoltDia, ref _chkRlBoltDia, "BoltDia", "RlBoltDia", "Distance", 300, 138, 62, 66, "12");
 
             AddInlineText(_tabRailPosts, grpMnt, ref _txtRlBoltX, ref _chkRlBoltX, "RlBoltX", "RlBoltX", "String", 12, 170, 72, 104, "80");
-            AddInlineText(_tabRailPosts, grpMnt, ref _txtRlBoltY, ref _chkRlBoltY, "RlBoltY", "RlBoltY", "String", 232, 170, 72, 104, "60");
+            AddInlineText(_tabRailPosts, grpMnt, ref _txtRlBoltY, ref _chkRlBoltY, "RlBoltY", "RlBoltY", "String", 232, 170, 72, 104, "100");
             AddRowText(_tabRailPosts, grpMnt, ref _txtRlBoltDel, ref _chkRlBoltDel, "RlBoltDel", "RlBoltDel", "String", 202, "", 160);
 
             Label lblRlDelHint = AddLocalizedLabel(grpMnt, "BoltDelHint", 12, 236, 448, 38, new Font("Segoe UI", 8.2f, FontStyle.Italic));
@@ -1517,7 +1525,7 @@ namespace StairProPlugin.UI
             AddInlineText(_tabRailInfill, grpInf, ref _txtRlGrabZOff, ref _chkRlGrabZOff, "RlGrabZOff", "RlGrabZOff", "Distance", 216, 206, 44, 54, "-50");
 
             // Kaset Hasir / Cam Panel ayarlari
-            AddInlineText(_tabRailInfill, grpInf, ref _txtRlPanFrmPrf, ref _chkRlPanFrmPrf, "RlPanFrmPrf", "RlPanFrmPrf", "String", 12, 244, 56, 100, "L25*25*3");
+            AddInlineText(_tabRailInfill, grpInf, ref _txtRlPanFrmPrf, ref _chkRlPanFrmPrf, "RlPanFrmPrf", "RlPanFrmPrf", "String", 12, 244, 56, 100, "P25*25*2");
             AddInlineText(_tabRailInfill, grpInf, ref _txtRlPanMat, ref _chkRlPanMat, "RlPanMat", "RlPanMat", "String", 204, 244, 44, 88, "GLASS");
             AddInlineText(_tabRailInfill, grpInf, ref _txtRlPanThk, ref _chkRlPanThk, "RlPanThk", "RlPanThk", "Distance", 12, 276, 42, 48, "12");
             AddInlineText(_tabRailInfill, grpInf, ref _txtRlPanGap, ref _chkRlPanGap, "RlPanGap", "RlPanGap", "Distance", 136, 276, 44, 48, "25");
@@ -1559,7 +1567,7 @@ namespace StairProPlugin.UI
                 _cmbPlStartSty.SetItemTexts(new[] { T("PlStart0"), T("PlStart1"), T("PlStart2"), T("PlStart3"), T("PlStart4"), T("PlStart5") });
                 _cmbPlEndSty.SetItemTexts(new[] { T("PlEnd0"), T("PlEnd1"), T("PlEnd2"), T("PlEnd3"), T("PlEnd4"), T("PlEnd5") });
                 _cmbTread.SetItemTexts(new[] { T("Trd0"), T("Trd1") });
-                _cmbRlMountType.SetItemTexts(new[] { T("RlMnt0"), T("RlMnt1"), T("RlMnt2"), T("RlMnt3"), T("RlMnt4"), T("RlMnt5"), T("RlMnt6") });
+                _cmbRlMountType.SetItemTexts(new[] { T("RlMnt0"), T("RlMnt1"), T("RlMnt2"), T("RlMnt3"), T("RlMnt4"), T("RlMnt5"), T("RlMnt6"), T("RlMnt7") });
 
                 var yesNo = new[] { T("No"), T("Yes") };
                 var corners = new[] { T("Corner0"), T("Corner1") };
@@ -1658,7 +1666,7 @@ namespace StairProPlugin.UI
                 MessageBox.Show(T("RecNeedZ"), T("RecTitle"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
-            int rec = RiserCalculator.RecommendRiserCount(z2 - z1);
+            int rec = RiserCalculator.RecommendRiserCount(z2 - z1 - FirstRiserAddValue());
             _loading = true;
             try
             {
@@ -2038,15 +2046,15 @@ namespace StairProPlugin.UI
 
             int rlMnt = _cmbRlMountType != null ? Math.Max(0, _cmbRlMountType.SelectedIndex) : 0;
             int rlLMnt = _cmbRlLandMount != null ? Math.Max(0, _cmbRlLandMount.SelectedIndex) : 0;
-            bool rlNeedsPlate = hasGuardrail && (rlMnt != 1 || rlLMnt > 1);
-            bool rlNeedsDrop = hasGuardrail && (rlMnt == 0 || rlMnt == 3 || rlMnt == 4 || rlMnt == 5 || rlMnt == 6);
+            bool rlNeedsPlate = hasGuardrail && ((rlMnt != 1 && rlMnt != 5 && rlMnt != 7) || rlLMnt > 1);
+            bool rlNeedsDrop = hasGuardrail && (rlMnt == 0 || rlMnt == 3 || rlMnt == 4 || rlMnt == 6);
             bool rlBoltsOn = rlNeedsPlate && (_cmbRlBoltMode != null && _cmbRlBoltMode.SelectedIndex > 0);
             bool rlTopBpOn = hasGuardrail && (rlMnt == 2 || rlLMnt == 2);
 
             SetEnabled("RlMountType", hasGuardrail);
             SetEnabled("RlLandMount", hasGuardrail);
             SetEnabled("RlBpCover", rlTopBpOn);
-            SetEnabled("RlSideOff", hasGuardrail);
+            SetEnabled("RlSideOff", hasGuardrail && rlMnt != 3 && rlMnt != 5 && rlMnt != 7);
             SetEnabled("RlPostDrop", rlNeedsDrop);
             SetEnabled("RlPltThk", rlNeedsPlate);
             SetEnabled("RlPltW", rlNeedsPlate);
@@ -2063,6 +2071,12 @@ namespace StairProPlugin.UI
             SetEnabled("RlBoltDel", rlBoltsOn);
         }
 
+        private double FirstRiserAddValue()
+        {
+            double v;
+            return _txtFirstRiserAdd != null && TryParseDouble(_txtFirstRiserAdd.Text, out v) ? v : 0.0;
+        }
+
         private void UpdateRiserHint()
         {
             if (_lblRiserHint == null) return;
@@ -2071,8 +2085,8 @@ namespace StairProPlugin.UI
             if (TryGetEffectiveElevations(out z1, out z2) && z2 > z1)
             {
                 double rise = z2 - z1;
-                int rec = RiserCalculator.RecommendRiserCount(rise);
-                double hRec = rise / rec;
+                int rec = RiserCalculator.RecommendRiserCount(rise - FirstRiserAddValue());
+                double hRec = (rise - FirstRiserAddValue()) / rec;
                 _lblRiserHint.Text = string.Format(CultureInfo.InvariantCulture, T("HintRecFmt"), rec, hRec);
                 if (autoRiser && !_loading)
                 {
@@ -2086,7 +2100,7 @@ namespace StairProPlugin.UI
                 if (!autoRiser && TryParseInt(_txtRiserCount.Text, out nParsed) && nParsed >= 2)
                     nUsed = nParsed;
 
-                double hUsed = rise / nUsed;
+                double hUsed = (rise - FirstRiserAddValue()) / nUsed;
                 double going;
                 if (!TryParseDouble(_txtGoing.Text, out going) || going <= 1.0) going = 280.0;
                 double angleDeg = Math.Atan2(hUsed, going) * 180.0 / Math.PI;
@@ -2094,6 +2108,8 @@ namespace StairProPlugin.UI
 
                 if (_lblSummaryLine1 != null)
                     _lblSummaryLine1.Text = string.Format(CultureInfo.InvariantCulture, T("SumLine1Fmt"), rise, nUsed, hUsed, angleDeg);
+                if (_lblSummaryLine1 != null && Math.Abs(FirstRiserAddValue()) > 0.05)
+                    _lblSummaryLine1.Text += string.Format(CultureInfo.InvariantCulture, T("SumFirstFmt"), hUsed + FirstRiserAddValue());
                 if (_lblSummaryLine2 != null)
                 {
                     bool ok = blondel >= 600.0 && blondel <= 640.0;
@@ -2140,7 +2156,8 @@ namespace StairProPlugin.UI
                     if (!def.TryGetValue(kv.Key, out defVal)) continue;
 
                     var tb = kv.Value.Input as TextBox;
-                    if (tb != null && (string.IsNullOrEmpty(tb.Text) || tb.Text.Trim().Length == 0))
+                    // Istege bagli listelerde bos = "yok"; baska merdivenin degeri yazilmaz
+                    if (tb != null && !BlankInputFiller.IsOptionalList(kv.Key) && (string.IsNullOrEmpty(tb.Text) || tb.Text.Trim().Length == 0))
                     {
                         tb.Text = defVal;
                     }
@@ -2179,6 +2196,7 @@ namespace StairProPlugin.UI
         /// </summary>
         private void PushAllValuesToManager()
         {
+            FillEmptyControlsUiOnly(null); // silinmis kutular modele bos gitmesin
             var textSnap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var comboSnap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var filterSnap = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -2199,11 +2217,7 @@ namespace StairProPlugin.UI
                 {
                     string attr = kv.Key;
                     string sVal;
-                    bool allowEmpty = string.Equals(attr, "BoltDel", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(attr, "ColBoltDel", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(attr, "RlBoltDel", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(attr, "RlSpcList", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(attr, "RlMidHList", StringComparison.OrdinalIgnoreCase);
+                    bool allowEmpty = BlankInputFiller.IsOptionalList(attr);
                     if (textSnap.TryGetValue(attr, out sVal) && (sVal.Length > 0 || allowEmpty))
                         SetTypedAttributeValue(kv.Value.Input, attr, sVal);
 
@@ -2275,16 +2289,13 @@ namespace StairProPlugin.UI
             foreach (var kv in _fields)
             {
                 var tb = kv.Value.Input as TextBox;
-                bool allowEmpty = string.Equals(kv.Key, "BoltDel", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(kv.Key, "ColBoltDel", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(kv.Key, "RlBoltDel", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(kv.Key, "RlSpcList", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(kv.Key, "RlMidHList", StringComparison.OrdinalIgnoreCase);
+                bool allowEmpty = BlankInputFiller.IsOptionalList(kv.Key);
                 if (tb != null && (allowEmpty || !string.IsNullOrEmpty(tb.Text.Trim()))) map[kv.Key] = tb.Text.Trim();
                 var cb = kv.Value.Input as ComboBox;
                 if (cb != null && cb.SelectedIndex >= 0) map[kv.Key] = cb.SelectedIndex.ToString(CultureInfo.InvariantCulture);
             }
             map["UiLanguage"] = _lang;
+            map.Remove("FirstRiserAdd"); // ise ozel: baska merdivene tasinmasin
             UserDefaultsStore.Save(map);
             if (alsoSaveTeklaStandard)
             {

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using StairCore.Models;
 
 namespace StairProPlugin.Plugin
 {
@@ -32,6 +33,7 @@ namespace StairProPlugin.Plugin
                 { "RiserCount", "11" },
                 { "StairWidth", "1000" },
                 { "Going", "280" },
+                { "FirstRiserAdd", "0" },
                 { "AutoGoing", "0" },
                 { "TopTread", "0" },
                 { "FirstFlight", "5" },
@@ -245,7 +247,7 @@ namespace StairProPlugin.Plugin
                 { "RlGrabZOff", "-50" },
                 { "RlEndCaps", "0" },
                 { "RlBalPerStp", "2" },
-                { "RlPanFrmPrf", "L25*25*3" },
+                { "RlPanFrmPrf", "P25*25*2" },
                 { "RlPanThk", "12" },
                 { "RlPanMat", "GLASS" },
                 { "RlPanGap", "25" },
@@ -301,7 +303,7 @@ namespace StairProPlugin.Plugin
                 { "RlSideOff", "40" },
                 { "RlPostDrop", "150" },
                 { "RlPltThk", "10" },
-                { "RlPltW", "100" },
+                { "RlPltW", "120" },
                 { "RlPltL", "160" },
                 { "RlPltMat", "S235JR" },
                 { "RlPltCls", "3" },
@@ -311,7 +313,7 @@ namespace StairProPlugin.Plugin
                 { "RlBoltMode", "1" },
                 { "RlBoltDia", "12" },
                 { "RlBoltX", "80" },
-                { "RlBoltY", "60" },
+                { "RlBoltY", "100" },
                 { "RlBoltDel", "" }
             };
         }
@@ -330,7 +332,7 @@ namespace StairProPlugin.Plugin
                     if (eq <= 0) continue;
                     string k = raw.Substring(0, eq).Trim();
                     string v = raw.Substring(eq + 1).Trim();
-                    if (k.Length > 0 && (v.Length > 0 || string.Equals(k, "BoltDel", StringComparison.OrdinalIgnoreCase) || string.Equals(k, "ColBoltDel", StringComparison.OrdinalIgnoreCase) || string.Equals(k, "RlBoltDel", StringComparison.OrdinalIgnoreCase)))
+                    if (k.Length > 0 && (v.Length > 0 || BlankInputFiller.IsOptionalList(k)))
                         map[k] = v;
                 }
             }
@@ -345,7 +347,7 @@ namespace StairProPlugin.Plugin
                 var merged = Load();
                 foreach (var kv in values)
                 {
-                    bool allowEmpty = string.Equals(kv.Key, "BoltDel", StringComparison.OrdinalIgnoreCase) || string.Equals(kv.Key, "ColBoltDel", StringComparison.OrdinalIgnoreCase) || string.Equals(kv.Key, "RlBoltDel", StringComparison.OrdinalIgnoreCase);
+                    bool allowEmpty = BlankInputFiller.IsOptionalList(kv.Key);
                     if (allowEmpty || (!string.IsNullOrEmpty(kv.Value) && kv.Value.Trim().Length > 0))
                         merged[kv.Key] = kv.Value != null ? kv.Value.Trim() : "";
                 }

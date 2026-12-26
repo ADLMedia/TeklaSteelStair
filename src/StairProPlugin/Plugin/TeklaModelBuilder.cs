@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
+using StairCore.Engines;
 using StairCore.Math3D;
 using StairCore.Models;
 using StairCore.Output;
@@ -32,6 +33,17 @@ namespace StairProPlugin.Plugin
             public Vector3 FlightDir;
         }
 
+        /// <summary>Son calistirmada eklenemeyen parcalarin profil/malzeme listesi.</summary>
+        public static string FailedProfiles { get { return string.Join(", ", new List<string>(_failed).ToArray()); } }
+        private static readonly HashSet<string> _failed = new HashSet<string>();
+
+        private static T Track<T>(T part, bool ok) where T : Part
+        {
+            if (ok) return part;
+            _failed.Add(part.Profile.ProfileString + " (" + part.Material.MaterialString + ")");
+            return null;
+        }
+
         public static int Create(Model model, StairGeometryResult result, out int total, out int weldsCreated, out int directAsms, out int topAsms, out string diag)
         {
             directAsms = 0;
@@ -39,6 +51,7 @@ namespace StairProPlugin.Plugin
             diag = "";
             _partToGroup = new Dictionary<int, string>();
             _allParts = new List<Part>();
+            _failed.Clear();
             total = result.Beams.Count + result.Plates.Count + result.PolyBeams.Count;
             int inserted = 0;
             weldsCreated = 0;
@@ -680,7 +693,40 @@ namespace StairProPlugin.Plugin
             beam.Position.Depth = MapDepth(spec.DepthPosition);
             beam.Position.Rotation = MapRotation(spec.Rotation);
             beam.Position.RotationOffset = spec.RotationOffset;
-            return beam.Insert() ? beam : null;
+            bool ok = beam.Insert();
+            if (ok && spec.CheckExtent > 0.0) AlignSection(beam, spec);
+            return Track(beam, ok);
+        }
+
+        /// <summary>
+        /// Lama/dikdortgen kesitte genis yuzun dogru yone baktigini gercek katidan olcer; ters ise parcayi ekseni etrafinda 90 derece dondurur.
+        /// </summary>
+        private static void AlignSection(Beam beam, BeamSpec spec)
+        {
+            double h, w;
+            ProfileDimensionParser.Parse(spec.Profile, out h, out w);
+            if (Math.Abs(h - w) < 1.0) return;
+            try
+            {
+                if (Math.Abs(Extent(beam, spec) - spec.CheckExtent) < 1.0) return;
+                Position.RotationEnum first = beam.Position.Rotation;
+                beam.Position.Rotation = (first == Position.RotationEnum.TOP || first == Position.RotationEnum.BELOW)
+                    ? Position.RotationEnum.FRONT : Position.RotationEnum.TOP;
+                beam.Modify();
+                if (Math.Abs(Extent(beam, spec) - spec.CheckExtent) < 1.0) return;
+                beam.Position.Rotation = first;
+                beam.Modify();
+            }
+            catch (Exception) { /* kati okunamazsa parca oldugu gibi kalir */ }
+        }
+
+        private static double Extent(Beam beam, BeamSpec spec)
+        {
+            Solid s = beam.GetSolid();
+            // Yonler merdiven eksenlerine paraleldir
+            return Math.Abs(spec.CheckDir.X) > Math.Abs(spec.CheckDir.Y)
+                ? s.MaximumPoint.X - s.MinimumPoint.X
+                : s.MaximumPoint.Y - s.MinimumPoint.Y;
         }
 
         private static ContourPlate InsertContourPlate(ContourPlateSpec spec)
@@ -734,7 +780,7 @@ namespace StairProPlugin.Plugin
                 foreach (Point3 pt in cleanP)
                     cp.AddContourPoint(new ContourPoint(new TPoint(pt.X, pt.Y, pt.Z), null));
             }
-            return cp.Insert() ? cp : null;
+            return Track(cp, cp.Insert());
         }
 
         private static PolyBeam InsertPolyBeam(PolyBeamSpec spec)
@@ -767,7 +813,7 @@ namespace StairProPlugin.Plugin
                     : null;
                 pb.AddContourPoint(new ContourPoint(new TPoint(pt.Point.X, pt.Point.Y, pt.Point.Z), ch));
             }
-            return pb.Insert() ? pb : null;
+            return Track(pb, pb.Insert());
         }
 
         private static Position.PlaneEnum MapPlane(BeamPlane p)
