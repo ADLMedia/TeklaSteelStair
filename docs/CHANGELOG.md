@@ -2,6 +2,15 @@
 
 All notable changes to **TeklaSteelStair** will be documented in this file.
 
+## [1.2.0] - 2026-12-26
+
+### Added
+- **Live preview, both plugins:** the right side of the dialog shows the stair with the entered values before anything is created: 3D, side and plan views, drag to rotate, right-drag to pan, wheel to zoom, double-click to fit. It is drawn from the same calculation as the model. The panel can be closed; the choice is remembered.
+- **Notices while typing:** errors and warnings of the stair appear under the preview, in the dialog language.
+
+### Fixed
+- Group titles lost their "&" and the riser recommendation was cut off.
+
 ## [1.1.0] - 2026-12-25
 
 ### Added

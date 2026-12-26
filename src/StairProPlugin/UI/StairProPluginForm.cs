@@ -5,6 +5,8 @@ using System.Globalization;
 using System.Windows.Forms;
 using StairCore.Engines;
 using StairCore.Models;
+using StairCore.Output;
+using StairCore.Preview;
 using StairProPlugin.Localization;
 using StairProPlugin.Plugin;
 using StairProPlugin.UI.Controls;
@@ -295,6 +297,8 @@ namespace StairProPlugin.UI
             };
             Controls.Add(_cmbLang);
 
+            BuildPreview();
+
             // InitializeForm() burada CAGRILMAZ: Tekla veri deposunu atadiktan sonra kendisi cagirir.
             FormInitialized += OnFormInitializedHandler;
             AttributesLoadedFromModel += delegate
@@ -349,6 +353,123 @@ namespace StairProPlugin.UI
         }
 
         private string T(string key) { return UiStrings.T(_lang, key); }
+
+        // ============================================================
+        // CANLI ONIZLEME (sagda acilip kapanan bolme)
+        // ============================================================
+        private const int BaseWidth = 980, PreviewWidth = 440;
+        private StairPreviewPanel _preview;
+        private Button _btnPreview;
+        private Timer _previewTimer;
+        private bool _previewOn;
+        private Label _lblFirstRiser;
+
+        private void BuildPreview()
+        {
+            _btnPreview = new Button { Name = "btnPreview", Location = new Point(868, 8), Size = new Size(104, 25), Font = Font };
+            _btnPreview.Click += delegate
+            {
+                bool on = !_previewOn;
+                ShowPreview(on);
+                UserDefaultsStore.SavePreviewVisible(on);
+            };
+            Controls.Add(_btnPreview);
+            _btnPreview.BringToFront();
+            _preview = new StairPreviewPanel { Name = "stairPreview", Location = new Point(BaseWidth, 8), Size = new Size(PreviewWidth - 12, 628), Visible = false };
+            Controls.Add(_preview);
+
+            // Yazarken her tusta degil, kisa bir duraklamadan sonra hesaplanir
+            _previewTimer = new Timer { Interval = 300 };
+            _previewTimer.Tick += delegate { _previewTimer.Stop(); RefreshPreview(); };
+            Disposed += delegate { _previewTimer.Dispose(); };
+            foreach (var kv in _fields)
+            {
+                kv.Value.Input.TextChanged += delegate { QueuePreview(); };
+                var cb = kv.Value.Input as ComboBox;
+                if (cb != null) cb.SelectedIndexChanged += delegate { QueuePreview(); };
+            }
+            // Kucuk ekranda pencere tasmasin: ilk acilista yalnizca yer varsa gosterilir
+            int fits = Screen.PrimaryScreen.WorkingArea.Width >= BaseWidth + PreviewWidth + 60 ? 1 : 0;
+            ShowPreview(UserDefaultsStore.GetInt(UserDefaultsStore.Load(), "ShowPreview", fits) == 1);
+        }
+
+        private void ShowPreview(bool on)
+        {
+            _previewOn = on;
+            _preview.Visible = on;
+            ClientSize = new Size(on ? BaseWidth + PreviewWidth : BaseWidth, ClientSize.Height);
+            _btnPreview.Text = T(on ? "PrvHide" : "PrvShow");
+            if (on) QueuePreview();
+        }
+
+        private void QueuePreview()
+        {
+            if (_previewTimer == null || !_previewOn) return;
+            _previewTimer.Stop();
+            _previewTimer.Start();
+        }
+
+        private static bool IsUnsetValue(object v)
+        {
+            if (v is int) return (int)v == int.MinValue;
+            if (v is double) return (double)v == double.MinValue;
+            return string.IsNullOrEmpty(v as string);
+        }
+
+        /// <summary>Kutulardaki degerler; Tekla'nin veri deposuna dokunmaz.</summary>
+        private StairProPluginData ReadControls()
+        {
+            var data = new StairProPluginData();
+            foreach (System.Reflection.FieldInfo f in typeof(StairProPluginData).GetFields())
+            {
+                FieldBinding fb;
+                _fields.TryGetValue(f.Name, out fb);
+                Control c = fb != null ? fb.Input : null;
+                var cb = c as ComboBox;
+                if (f.FieldType == typeof(int))
+                {
+                    int n;
+                    f.SetValue(data, cb != null ? (cb.SelectedIndex < 0 ? int.MinValue : cb.SelectedIndex) : (c != null && TryParseInt(c.Text, out n) ? n : int.MinValue));
+                }
+                else if (f.FieldType == typeof(double))
+                {
+                    double v;
+                    f.SetValue(data, c != null && TryParseDouble(c.Text, out v) ? v : double.MinValue);
+                }
+                else if (f.FieldType == typeof(string)) f.SetValue(data, c != null ? c.Text.Trim() : "");
+            }
+            return data;
+        }
+
+        private void RefreshPreview()
+        {
+            if (IsDisposed || !_previewOn) return;
+            bool tr = string.Equals(_lang, "tr", StringComparison.OrdinalIgnoreCase);
+            _preview.SetTexts(T("PrvIso"), T("PrvSide"), T("PrvPlan"));
+            try
+            {
+                double z1, z2;
+                if (!TryGetEffectiveElevations(out z1, out z2)) { z1 = 0; z2 = ParameterMapper.DefaultRise; }
+                var notes = new List<string>();
+                int filled;
+                StairParameters sp = new ParameterMapper(IsUnsetValue).Map(ReadControls(), z1, z2, 1000.0, notes, out filled);
+                var lines = new List<string>();
+                if (sp.AutoGoingFromSpan) { sp.AutoGoingFromSpan = false; lines.Add(T("PrvAutoGoing")); }
+                StairGeometryResult r = StairGeometryEngine.Build(sp);
+                foreach (string s in r.Errors) lines.Add(NoticeText.Localize(s, tr));
+                foreach (string s in r.Warnings) lines.Add(NoticeText.Localize(s, tr));
+                Color color = !r.Success ? Color.FromArgb(190, 30, 30) : (lines.Count > 0 ? Color.FromArgb(170, 90, 0) : Color.FromArgb(20, 122, 65));
+                string info = r.Success
+                    ? string.Format(CultureInfo.InvariantCulture, T("PrvInfoFmt"), r.RiserCount, r.RiserHeight, r.TotalRun, r.Beams.Count + r.Plates.Count + r.PolyBeams.Count)
+                    : "";
+                _preview.ShowScene(PreviewScene.Build(r, sp.StairWidth), info, lines.Count > 0 ? "• " + string.Join("\n• ", lines.ToArray()) : T("PrvOk"), color);
+            }
+            catch (Exception ex)
+            {
+                // Onizleme hatasi pencereyi ya da modeli etkilemesin
+                _preview.ShowScene(new PreviewScene(), "", ex.Message, Color.FromArgb(190, 30, 30));
+            }
+        }
 
         private void OnFormInitializedHandler(object sender, EventArgs e)
         {
@@ -735,6 +856,8 @@ namespace StairProPlugin.UI
             GroupBox grpFirst = AddLocalizedGroup(_tabGeo, "GrpFirstRiser", 496, 426, 452, 94);
             AddRowText(_tabGeo, grpFirst, ref _txtFirstRiserAdd, ref _chkFirstRiserAdd, "FirstRiserAdd", "FirstRiserAdd", "Distance", 20, "0", 80);
             _txtFirstRiserAdd.TextChanged += delegate { if (!_loading) UpdateRiserHint(); };
+            _lblFirstRiser = new Label { Location = new Point(300, 24), Size = new Size(146, 19), ForeColor = Color.FromArgb(11, 114, 133), Font = new Font("Segoe UI", 8.0f, FontStyle.Bold) };
+            grpFirst.Controls.Add(_lblFirstRiser);
             Label lblFirst = AddLocalizedLabel(grpFirst, "FirstRiserHint", 12, 48, 430, 42, new Font("Segoe UI", 8.0f));
             lblFirst.ForeColor = SystemColors.GrayText;
         }
@@ -1556,7 +1679,7 @@ namespace StairProPlugin.UI
                 if (_btnApplyRlPreset != null) _btnApplyRlPreset.Text = T("RlPresetBtn");
 
                 foreach (var kv in _i18nControls)
-                    kv.Key.Text = T(kv.Value);
+                    kv.Key.Text = T(kv.Value).Replace("&", "&&");
 
                 _cmbLayout.SetItemTexts(new[]
                 {
@@ -1640,6 +1763,8 @@ namespace StairProPlugin.UI
                 _loading = false;
             }
             UpdateRiserHint();
+            if (_btnPreview != null) _btnPreview.Text = T(_previewOn ? "PrvHide" : "PrvShow");
+            QueuePreview();
             UpdateSchematics();
         }
 
@@ -2108,8 +2233,8 @@ namespace StairProPlugin.UI
 
                 if (_lblSummaryLine1 != null)
                     _lblSummaryLine1.Text = string.Format(CultureInfo.InvariantCulture, T("SumLine1Fmt"), rise, nUsed, hUsed, angleDeg);
-                if (_lblSummaryLine1 != null && Math.Abs(FirstRiserAddValue()) > 0.05)
-                    _lblSummaryLine1.Text += string.Format(CultureInfo.InvariantCulture, T("SumFirstFmt"), hUsed + FirstRiserAddValue());
+                if (_lblFirstRiser != null)
+                    _lblFirstRiser.Text = string.Format(CultureInfo.InvariantCulture, T("SumFirstFmt"), hUsed + FirstRiserAddValue());
                 if (_lblSummaryLine2 != null)
                 {
                     bool ok = blondel >= 600.0 && blondel <= 640.0;

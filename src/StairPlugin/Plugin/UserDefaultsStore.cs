@@ -279,6 +279,17 @@ namespace StairPlugin.Plugin
             catch { }
         }
 
+        public static void SavePreviewVisible(bool on)
+        {
+            try
+            {
+                var merged = Load();
+                merged["ShowPreview"] = on ? "1" : "0";
+                WriteAll(merged);
+            }
+            catch { }
+        }
+
         public static void SavePickedElevations(double z1, double z2)
         {
             try
