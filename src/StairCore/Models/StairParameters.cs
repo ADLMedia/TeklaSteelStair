@@ -346,6 +346,8 @@ namespace StairCore.Models
         /// </summary>
         public double FirstRiserExtra = 0.0;
 
+        public StairParameters Copy() { return (StairParameters)MemberwiseClone(); }
+
         public List<string> Validate()
         {
             var e = new List<string>();

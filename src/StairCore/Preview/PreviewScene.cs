@@ -36,6 +36,38 @@ namespace StairCore.Preview
             return s;
         }
 
+        /// <summary>Merdivensiz korkuluk; doseme, secilen kenar boyunca 450 mm'lik serit olarak gosterilir.</summary>
+        public static PreviewScene BuildRailing(StairGeometryResult r, RailingRunInput input)
+        {
+            var s = new PreviewScene();
+            foreach (BeamSpec b in r.Beams) s.AddBeam(b);
+            foreach (ContourPlateSpec p in r.Plates) s.AddPlate(p);
+            foreach (PolyBeamSpec p in r.PolyBeams) s.AddPolyBeam(p);
+            if (s.Faces.Count == 0) return s;
+            var e = new List<Point3>(input.Points);
+            if (input.Closed && e.Count > 2) e.Add(e[0]);
+            int side = input.FloorOnLeft ? 1 : -1; // iceri
+            for (int i = 0; i < e.Count - 1; i++)
+            {
+                var top = new[] { e[i], e[i + 1], Inner(e, i + 1, side, input.Closed), Inner(e, i, side, input.Closed) };
+                var bot = new Point3[4];
+                double depth = Math.Max(20.0, input.EdgeDepth);
+                for (int k = 0; k < 4; k++) { bot[k] = new Point3(top[k].X, top[k].Y, top[k].Z - depth); top[k] = new Point3(top[k].X, top[k].Y, top[k].Z - 1.0); }
+                s.Prism(bot, top, Slab, false);
+            }
+            return s;
+        }
+
+        /// <summary>Kosede iki kenarin icerdeki paralellerinin kesistigi nokta.</summary>
+        private static Point3 Inner(List<Point3> e, int i, int side, bool closed)
+        {
+            int last = e.Count - 1;
+            bool first = i == 0, end = i == last;
+            Vector3 b = !end ? RailPathBuilder.Outward(e[i], e[i + 1], side) : (closed ? RailPathBuilder.Outward(e[0], e[1], side) : RailPathBuilder.Outward(e[last - 1], e[last], side));
+            Vector3 a = !first ? RailPathBuilder.Outward(e[i - 1], e[i], side) : (closed ? RailPathBuilder.Outward(e[last - 1], e[last], side) : b);
+            return e[i] + (a + b) * (450.0 / Math.Max(0.25, 1.0 + Vector3.Dot(a, b)));
+        }
+
         private static int ColorOf(BeamRole role)
         {
             switch (role)

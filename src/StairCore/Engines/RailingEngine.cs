@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using StairCore.Engines.Railing;
+using StairCore.Math3D;
 using StairCore.Models;
 using StairCore.Output;
 
@@ -107,6 +108,55 @@ namespace StairCore.Engines
                 RailingRailBuilder.EmitOffsetGrabRail(ctx);
                 RailingInfillBuilder.Emit(ctx);
             }
+        }
+
+        /// <summary>Merdivensiz korkuluk. pts: doseme kenari (kapali hatta ilk ve son nokta aynidir).</summary>
+        internal static void GenerateRun(StairParameters p, StairLayoutPlan plan, List<Point3> pts, int side, bool closed, RailingRunInput input, StairGeometryResult res)
+        {
+            RailRunContext ctx = CreateContext(p, plan, res, "1");
+            RailingMountType mount = p.RailingMountType;
+            bool wall = input.WallHandrailOnly, sideMount = RailingHelpers.IsSideMount(mount);
+            double half = ctx.PostLat / 2.0, thk = RailingMountBuilder.PlateThk(p), lat;
+            if (wall) lat = 0;
+            else if (mount == RailingMountType.SideWelded) lat = half;
+            else if (mount == RailingMountType.SideBoltedPlate) lat = thk + half;
+            else if (sideMount) lat = Math.Max(thk + half + 15.0, p.RailingSideOffset);
+            else lat = -Math.Max(mount == RailingMountType.TopBasePlate ? Math.Max(half, p.RailingMountPlateWidth / 2.0) : half, p.RailingSideOffset);
+
+            ctx.Path = RailPathBuilder.FromPoints(p, pts, side, lat);
+            if (ctx.Path == null) { res.Errors.Add("Kenarlardan biri bu bağlantı için çok kısa; noktaları veya kenar mesafesini değiştirin."); return; }
+            if (closed) { ctx.Path.A = 0; ctx.Path.B = ctx.Path.Length; }
+            ctx.Standalone = true; ctx.Closed = closed;
+            ctx.Floor = Math.Max(0.0, input.FloorFinish);
+            ctx.FlightHeight += ctx.Floor; ctx.LandingHeight += ctx.Floor;
+            ctx.Lateral = Math.Max(0.0, lat);
+            ctx.FlightMount = ctx.LandingMount = mount;
+            ctx.Hosts = EdgeFaces(pts, side, closed, Math.Max(20.0, input.EdgeDepth));
+            ctx.Path.JumpInset = Math.Max(ctx.PostRun, sideMount ? p.RailingMountPlateWidth : p.RailingMountPlateLength) / 2.0 + 15.0;
+            ctx.TopLine = ctx.Path.Line(ctx.FlightHeight - ctx.TopRailH / 2.0, ctx.LandingHeight - ctx.TopRailH / 2.0);
+            ctx.Posts = RailingPostPlanner.Plan(ctx, wall);
+            if (wall) { RailingRailBuilder.EmitWallHandrailOnly(ctx); return; }
+            RailingMountBuilder.Emit(ctx);
+            RailingRailBuilder.EmitTopHandrail(ctx);
+            RailingRailBuilder.EmitBottomAndMidRails(ctx);
+            RailingRailBuilder.EmitOffsetGrabRail(ctx);
+            RailingInfillBuilder.Emit(ctx);
+        }
+
+        /// <summary>Secilen kenarin dis yuzleri: yandan baglanti bunlara yaslanir. Model parcasi degildir, delik yalniz plakaya acilir.</summary>
+        private static List<HostFace> EdgeFaces(List<Point3> pts, int side, bool closed, double depth)
+        {
+            // Kapali hat bir kenarin ortasindan baslar; o kenar burada tek yuzdur
+            if (closed) { pts = pts.GetRange(1, pts.Count - 2); pts.Add(pts[0]); }
+            var list = new List<HostFace>();
+            for (int i = 0; i < pts.Count - 1; i++)
+            {
+                Vector3 n = RailPathBuilder.Outward(pts[i], pts[i + 1], side), al = new Vector3(-n.Y, n.X, 0);
+                double t = MountHosts.Dot(pts[i + 1] - pts[i], al);
+                list.Add(new HostFace { Tag = "FLOOR", IsStringer = true, Normal = n, Along = al, Origin = pts[i],
+                    Outline = new List<double[]> { new[] { 0.0, pts[i].Z - depth }, new[] { t, pts[i + 1].Z - depth }, new[] { t, pts[i + 1].Z }, new[] { 0.0, pts[i].Z } } });
+            }
+            return list;
         }
 
         /// <summary>Kol ekseninden korkuluk eksenine: dikme, arkasindaki plakaya/yuze tam deger.</summary>

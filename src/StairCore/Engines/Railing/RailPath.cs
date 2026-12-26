@@ -169,7 +169,7 @@ namespace StairCore.Engines.Railing
                     }
                     else
                     {
-                        sIn = Math.Min(firstCorner, pIn.S + (top - pIn.Z - hFlight) / Math.Max(1e-6, slopeIn));
+                        sIn = Math.Min(firstCorner, pIn.S + (top - pIn.Z - hFlight) / (Math.Abs(slopeIn) < 1e-6 ? 1e-6 : slopeIn));
                         zIn = pIn.Z + hFlight + slopeIn * (sIn - pIn.S);
                         o.RemoveAt(o.Count - 1); // burun cizgisinin ucu; egim kesisime kadar ayni dogrultuda gider
                     }
@@ -473,6 +473,44 @@ namespace StairCore.Engines.Railing
             r.Spans.Add(new RailSpan { S0 = 0, S1 = sEnd, Pitch = pitch });
             // Dikme yerlesimi icin alt bolgeler Pitch'i paylasmaz; yuzey kotu Winder/Flight aramasindan bulunur
             if (topRail) AddTopLanding(p, plan, r);
+        }
+
+        /// <summary>
+        /// Merdivensiz hat. edge: doseme kenari; lat: kenardan korkuluk eksenine (disa +). Duz kisimlar sahanlik, egimliler kol gibi islenir.
+        /// </summary>
+        public static RailPath FromPoints(StairParameters p, List<Point3> edge, int side, double lat)
+        {
+            RailPath r = New(p, side);
+            int n = edge.Count;
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 n1 = Outward(edge[Math.Max(0, i - 1)], edge[Math.Max(1, i)], side), n2 = Outward(edge[Math.Min(n - 2, i)], edge[Math.Min(n - 1, i + 1)], side);
+                double k = lat / (1.0 + n1.X * n2.X + n1.Y * n2.Y);
+                r.AddVertex(edge[i].X + (n1.X + n2.X) * k, edge[i].Y + (n1.Y + n2.Y) * k);
+            }
+            if (r.V.Count != n) return null; // iceri cekilen hat bir kenari yuttu
+            for (int i = 0; i < n - 1; i++)
+            {
+                if (Vector3.Dot(r.V[i + 1] - r.V[i], edge[i + 1] - edge[i]) <= 0) return null;
+                double z0 = edge[i].Z, z1 = edge[i + 1].Z;
+                RailSpan last = r.Spans.Count > 0 ? r.Spans[r.Spans.Count - 1] : null;
+                if (Math.Abs(z1 - z0) < 0.002 * (r.VS[i + 1] - r.VS[i]) + 0.5)
+                {
+                    if (last != null && last.IsLanding && Math.Abs(last.Level - z0) < 1.0) last.S1 = r.VS[i + 1];
+                    else LandSpan(r, r.VS[i], r.VS[i + 1], z0, true);
+                }
+                else if (last != null && !last.IsLanding) { last.S1 = r.VS[i + 1]; last.Pitch.Add(new SZ(r.VS[i + 1], z1)); }
+                else r.Spans.Add(new RailSpan { S0 = r.VS[i], S1 = r.VS[i + 1], Pitch = new List<SZ> { new SZ(r.VS[i], z0), new SZ(r.VS[i + 1], z1) } });
+            }
+            var one = new List<RailPath>();
+            Finish(p, r, one);
+            return one.Count > 0 ? r : null;
+        }
+
+        public static Vector3 Outward(Point3 a, Point3 b, int side)
+        {
+            Vector3 d = new Vector3(b.X - a.X, b.Y - a.Y, 0).Normalized();
+            return new Vector3(-d.Y * side, d.X * side, 0);
         }
 
         private static RailPath New(StairParameters p, int side)

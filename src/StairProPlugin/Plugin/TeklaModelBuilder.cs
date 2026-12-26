@@ -36,6 +36,20 @@ namespace StairProPlugin.Plugin
         /// <summary>Son calistirmada eklenemeyen parcalarin profil/malzeme listesi.</summary>
         public static string FailedProfiles { get { return string.Join(", ", new List<string>(_failed).ToArray()); } }
         private static readonly HashSet<string> _failed = new HashSet<string>();
+        private static int _boltsFailed, _cutsFailed, _weldsFailed;
+        private static readonly HashSet<string> _otherStandards = new HashSet<string>();
+
+        /// <summary>Son calistirmada modele islenemeyenler; sessiz kalirsa eksik delik/kesim ancak imalatta fark edilir.</summary>
+        public static List<string> TakeIssues(int inserted, int total)
+        {
+            var list = new List<string>();
+            if (inserted < total) list.Add((total - inserted) + " parça oluşturulamadı; profil/malzeme kataloğunu kontrol edin: " + FailedProfiles);
+            if (_cutsFailed > 0) list.Add(_cutsFailed + " uç kesimi uygulanamadı; bu parçaların boyunu ve uç açısını modelde kontrol edin.");
+            if (_boltsFailed > 0) list.Add(_boltsFailed + " cıvata/delik grubu oluşturulamadı; cıvata kataloğunu kontrol edin.");
+            if (_otherStandards.Count > 0) list.Add("İstenen cıvata standardı katalogda yok; şununla kuruldu: " + string.Join(", ", new List<string>(_otherStandards).ToArray()));
+            if (_weldsFailed > 0) list.Add(_weldsFailed + " kaynak oluşturulamadı; montajları modelde kontrol edin.");
+            return list;
+        }
 
         private static T Track<T>(T part, bool ok) where T : Part
         {
@@ -52,6 +66,8 @@ namespace StairProPlugin.Plugin
             _partToGroup = new Dictionary<int, string>();
             _allParts = new List<Part>();
             _failed.Clear();
+            _otherStandards.Clear();
+            _boltsFailed = _cutsFailed = _weldsFailed = 0;
             total = result.Beams.Count + result.Plates.Count + result.PolyBeams.Count;
             int inserted = 0;
             weldsCreated = 0;
@@ -355,7 +371,7 @@ namespace StairProPlugin.Plugin
                         if (taggedParts.TryGetValue(bs.SecondaryPartTag, out secFound) && secFound != null)
                             secondary = secFound;
                     }
-                    InsertBoltGroup(bs, primary, secondary);
+                    if (!InsertBoltGroup(bs, primary, secondary)) _boltsFailed++;
                 }
             }
 
@@ -373,6 +389,7 @@ namespace StairProPlugin.Plugin
                 {
                     if (CreateShopWeld(main, sec, connectAssemblies: false))
                         weldsCreated++;
+                    else _weldsFailed++;
                 }
             }
 
@@ -389,6 +406,7 @@ namespace StairProPlugin.Plugin
                 {
                     if (CreateShopWeld(parentMain, childMain, connectAssemblies: true))
                         weldsCreated++;
+                    else _weldsFailed++;
                 }
             }
 
@@ -402,6 +420,7 @@ namespace StairProPlugin.Plugin
                 {
                     if (CreateSiteWeld(parentMain, childMain))
                         weldsCreated++;
+                    else _weldsFailed++;
                 }
             }
 
@@ -705,28 +724,62 @@ namespace StairProPlugin.Plugin
         {
             double h, w;
             ProfileDimensionParser.Parse(spec.Profile, out h, out w);
-            if (Math.Abs(h - w) < 1.0) return;
+            bool skew = Math.Abs(beam.Position.RotationOffset) > 0.01;
+            if (!skew && Math.Abs(h - w) < 1.0) return;
+            Position.RotationEnum first = beam.Position.Rotation;
+            double off = beam.Position.RotationOffset;
             try
             {
-                if (Math.Abs(Extent(beam, spec) - spec.CheckExtent) < 1.0) return;
-                Position.RotationEnum first = beam.Position.Rotation;
-                beam.Position.Rotation = (first == Position.RotationEnum.TOP || first == Position.RotationEnum.BELOW)
+                double other = Math.Abs(spec.CheckExtent - h) < Math.Abs(spec.CheckExtent - w) ? w : h;
+                Position.RotationEnum turned = (first == Position.RotationEnum.TOP || first == Position.RotationEnum.BELOW)
                     ? Position.RotationEnum.FRONT : Position.RotationEnum.TOP;
-                beam.Modify();
-                if (Math.Abs(Extent(beam, spec) - spec.CheckExtent) < 1.0) return;
+                // Egik dogrultuda ofsetin isareti kesit yonune gore degisir; dogru olan olcumle bulunur
+                Position.RotationEnum[] rot = skew ? new[] { first, first, turned, turned } : new[] { first, turned };
+                double[] offs = skew ? new[] { off, -off, off, -off } : new[] { 0.0, 0.0 };
+                for (int i = 0; i < rot.Length; i++)
+                {
+                    if (i > 0)
+                    {
+                        beam.Position.Rotation = rot[i];
+                        beam.Position.RotationOffset = offs[i];
+                        beam.Modify();
+                    }
+                    if (Math.Abs(Extent(beam, spec.CheckDir) - spec.CheckExtent) >= 1.0) continue;
+                    // Ince lama yanlis acida da ayni genisligi verebilir; dik yon de tutmali
+                    if (skew && Math.Abs(Extent(beam, Vector3.Cross(spec.End - spec.Start, spec.CheckDir).Normalized()) - other) >= 1.0) continue;
+                    return;
+                }
                 beam.Position.Rotation = first;
+                beam.Position.RotationOffset = off;
                 beam.Modify();
             }
             catch (Exception) { /* kati okunamazsa parca oldugu gibi kalir */ }
         }
 
-        private static double Extent(Beam beam, BeamSpec spec)
+        /// <summary>Katinin verilen dogrultudaki boyu; eksene paralelse sinir kutusundan, degilse koselerinden.</summary>
+        private static double Extent(Beam beam, Vector3 dir)
         {
             Solid s = beam.GetSolid();
-            // Yonler merdiven eksenlerine paraleldir
-            return Math.Abs(spec.CheckDir.X) > Math.Abs(spec.CheckDir.Y)
-                ? s.MaximumPoint.X - s.MinimumPoint.X
-                : s.MaximumPoint.Y - s.MinimumPoint.Y;
+            if (Math.Abs(dir.Z) < 1e-6 && Math.Abs(dir.X) > 0.99999) return s.MaximumPoint.X - s.MinimumPoint.X;
+            if (Math.Abs(dir.Z) < 1e-6 && Math.Abs(dir.Y) > 0.99999) return s.MaximumPoint.Y - s.MinimumPoint.Y;
+            double min = double.MaxValue, max = double.MinValue;
+            var faces = s.GetFaceEnumerator();
+            while (faces.MoveNext())
+            {
+                var loops = ((Tekla.Structures.Solid.Face)faces.Current).GetLoopEnumerator();
+                while (loops.MoveNext())
+                {
+                    var pts = ((Tekla.Structures.Solid.Loop)loops.Current).GetVertexEnumerator();
+                    while (pts.MoveNext())
+                    {
+                        TPoint q = (TPoint)pts.Current;
+                        double d = q.X * dir.X + q.Y * dir.Y + q.Z * dir.Z;
+                        if (d < min) min = d;
+                        if (d > max) max = d;
+                    }
+                }
+            }
+            return max - min;
         }
 
         private static ContourPlate InsertContourPlate(ContourPlateSpec spec)
@@ -921,7 +974,11 @@ namespace StairProPlugin.Plugin
                         bg.AddBoltDistX(bs.DistX[i]);
                         bg.AddBoltDistY(bs.DistY[i]);
                     }
-                    if (bg.Insert()) return true;
+                    if (bg.Insert())
+                    {
+                        if (std != standards[0]) _otherStandards.Add(std);
+                        return true;
+                    }
                 }
                 catch { }
             }
@@ -971,7 +1028,7 @@ namespace StairProPlugin.Plugin
                     AxisY = new Vector(ps.AxisY.X, ps.AxisY.Y, ps.AxisY.Z)
                 }
             };
-            fit.Insert();
+            if (!fit.Insert()) _cutsFailed++;
         }
 
         private static void ApplyCut(Beam beam, PlaneSpec ps)
@@ -987,7 +1044,7 @@ namespace StairProPlugin.Plugin
                     AxisY = new Vector(ps.AxisY.X, ps.AxisY.Y, ps.AxisY.Z)
                 }
             };
-            cut.Insert();
+            if (!cut.Insert()) _cutsFailed++;
         }
     }
 }

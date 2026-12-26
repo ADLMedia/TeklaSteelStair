@@ -41,6 +41,13 @@ namespace StairCore.Engines.Railing
                 if (r.IsGuarded(c - 1.0, c + 1.0) || brackets) 
                 {
                     double k = MountHosts.Dot(r.OutAt(c - 1.0), r.DirAt(c + 1.0)) > 0 ? cornerIn : cornerOut;
+                    if (!brackets)
+                    {
+                        // Donus acisina gore: yandan baglantida kenarin kosesi, taban plakasinda komsu plaka serbest kalir
+                        double cos = Math.Max(-0.9, Math.Min(1.0, MountHosts.Dot(r.DirAt(c - 1.0), r.DirAt(c + 1.0)))), tan = Math.Sqrt((1.0 - cos) / (1.0 + cos));
+                        double lateral = ctx.FlightMount == RailingMountType.TopBasePlate ? Math.Max(0.0, p.RailingMountPlateWidth) / 2.0 : (k == cornerIn ? -over : over);
+                        k = Math.Max(80.0, plateRun / 2.0 + 10.0 + lateral * tan);
+                    }
                     fix.Add(c - k); fix.Add(c + k);
                 }
             }

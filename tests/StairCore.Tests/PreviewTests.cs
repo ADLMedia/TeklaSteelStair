@@ -53,7 +53,7 @@ namespace StairCore.Tests
             while (!Directory.Exists(Path.Combine(root, "src", "StairCore"))) root = Path.GetDirectoryName(root.TrimEnd(Path.DirectorySeparatorChar));
             int n = 0;
             foreach (string f in Directory.GetFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories).Where(q => !q.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar)))
-                foreach (Match m in Regex.Matches(File.ReadAllText(f), "(?:Warnings\\.Add|res\\.Errors\\.Add|\\be\\.Add|Warn|notes\\.Add)\\((?:res, )?(.*)\\);"))
+                foreach (Match m in Regex.Matches(File.ReadAllText(f), "(?:Warnings\\.Add|res\\.Errors\\.Add|\\be\\.Add|Warn|notes\\.Add|list\\.Add)\\((?:res, )?(.*)\\);"))
                 {
                     var parts = Regex.Matches(m.Groups[1].Value, "\"([^\"]*)\"").Cast<Match>().Select(q => q.Groups[1].Value).Where(q => q != "0.#" && q != "0").ToArray();
                     if (parts.Length == 0) continue;

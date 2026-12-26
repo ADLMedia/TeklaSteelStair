@@ -23,7 +23,7 @@ namespace StairCore.Models
             "BasePltThk", "BasePltW", "BasePltL", "ColBpThk", "ColBpW", "ColBpL", "AngLen", "BoltDia",
             "UBentThick", "UBentFront", "UBentBack", "TreadCoverThk", "LandPlateThk", "TLPltThk",
             "RailFlightH", "RailLandH", "RailPostSpc", "RailBalGap",
-            "RlPltThk", "RlPltW", "RlPltL", "RlBoltDia", "RlPanThk"
+            "RsEdgeDepth", "RlPltThk", "RlPltW", "RlPltL", "RlBoltDia", "RlPanThk"
         };
 
         public static bool IsOptionalList(string field)

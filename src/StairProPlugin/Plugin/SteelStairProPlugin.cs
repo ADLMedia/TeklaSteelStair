@@ -62,7 +62,7 @@ namespace StairProPlugin.Plugin
             {
                 if (Input == null || Input.Count < 2)
                 {
-                    ShowError("Başlangıç ve bitiş noktaları seçilmedi.");
+                    ShowError(Say("Başlangıç ve bitiş noktaları seçilmedi.", "Start and end points were not picked."));
                     return false;
                 }
 
@@ -70,7 +70,7 @@ namespace StairProPlugin.Plugin
                 Point p2 = Input[1].GetInput() as Point;
                 if (p1 == null || p2 == null)
                 {
-                    ShowError("Geçersiz giriş noktaları.");
+                    ShowError(Say("Geçersiz giriş noktaları.", "Invalid input points."));
                     return false;
                 }
 
@@ -88,7 +88,7 @@ namespace StairProPlugin.Plugin
                 StairGeometryResult result = StairGeometryEngine.Build(sp);
                 if (!result.Success)
                 {
-                    ShowError("Geometri doğrulama hatası:\n• " + string.Join("\n• ", result.Errors.ToArray()));
+                    ShowError(Say("Geometri doğrulama hatası: ", "The stair cannot be made: ") + Join(result.Errors));
                     return false;
                 }
 
@@ -119,29 +119,28 @@ namespace StairProPlugin.Plugin
 
                 if (inserted == 0)
                 {
-                    ShowError("Tekla modeline hiçbir parça eklenemedi (0/" + total + "). Seçili profillerin (" +
-                              sp.StringerProfile + ", " + sp.TreadFrameProfile + ", " + sp.TreadStiffenerProfile +
-                              ") profil kataloğunda bulunduğunu kontrol edin.");
+                    ShowError(string.Format(Say("Tekla modeline hiçbir parça eklenemedi (0/{0}). Şu profillerin katalogda bulunduğunu kontrol edin: {1}",
+                        "No part could be added to the model (0/{0}). Check that these profiles are in the catalog: {1}"), total, TeklaModelBuilder.FailedProfiles));
                     return false;
                 }
 
-                if (inserted < total)
-                    result.Warnings.Insert(0, (total - inserted) + " parça oluşturulamadı; profil/malzeme kataloğunu kontrol edin: " + TeklaModelBuilder.FailedProfiles);
+                result.Warnings.InsertRange(0, TeklaModelBuilder.TakeIssues(inserted, total));
+                if (result.Warnings.Count > 0) LogLine("Warnings: " + string.Join("; ", result.Warnings.ToArray()));
 
                 string modeLabel = sp.TreadAssemblyMode == ComponentAssemblyMode.SubAssemblyToStringer
-                    ? "alt-montaj"
-                    : (sp.TreadAssemblyMode == ComponentAssemblyMode.SiteWelded ? "şantiye kaynaklı bağımsız montaj" : "bağımsız montaj");
+                    ? Say("alt-montaj", "sub-assembly")
+                    : (sp.TreadAssemblyMode == ComponentAssemblyMode.SiteWelded ? Say("şantiye kaynaklı bağımsız montaj", "separate assembly, site welded") : Say("bağımsız montaj", "separate assembly"));
                 string status = string.Format(CultureInfo.InvariantCulture,
-                    "SteelStairPro: {0} rıht (h={1:0.0} mm), {2} parça, {3} kaynak, {4} montaj ({5}).",
+                    "SteelStairPro: " + Say("{0} rıht (h={1:0.0} mm), {2} parça, {3} kaynak, {4} montaj ({5}).", "{0} risers (h={1:0.0} mm), {2} parts, {3} welds, {4} assemblies ({5})."),
                     result.RiserCount, result.RiserHeight, inserted, welds, directAsms, modeLabel);
                 if (result.Warnings.Count > 0)
-                    status += " | " + string.Join(" | ", result.Warnings.ToArray());
+                    status += " | " + Join(result.Warnings);
                 Operation.DisplayPrompt(status);
             }
             catch (Exception ex)
             {
                 LogLine("EXCEPTION: " + ex);
-                ShowError("SteelStairPro çalıştırma hatası:\n" + ex.Message);
+                ShowError(ex.Message);
                 return false;
             }
             finally
@@ -167,9 +166,19 @@ namespace StairProPlugin.Plugin
             return sp;
         }
 
+        private static string Say(string turkish, string english) { return UserDefaultsStore.GetLanguage() == "tr" ? turkish : english; }
+
+        private static string Join(List<string> notices)
+        {
+            bool tr = UserDefaultsStore.GetLanguage() == "tr";
+            var l = new List<string>();
+            foreach (string s in notices) l.Add(NoticeText.Localize(s, tr));
+            return string.Join(" | ", l.ToArray());
+        }
+
         private static void ShowError(string msg)
         {
-            try { Operation.DisplayPrompt("SteelStairPro HATA: " + msg.Replace("\n", " ")); } catch { }
+            try { Operation.DisplayPrompt("SteelStairPro " + Say("HATA: ", "ERROR: ") + msg.Replace("\n", " ")); } catch { }
         }
 
         private static void LogRun(Point p1, Point p2, StairProPluginData d, StairParameters sp, List<string> errs)

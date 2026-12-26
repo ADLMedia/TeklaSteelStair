@@ -44,6 +44,8 @@
 - **First Riser (Screed Allowance):** For stairs erected before the screed: the first riser takes the screed thickness, the rest stay equal.
 - **Parametric Railing (`SteelStairPro` V2):** Handrail, posts (`RailingPostPlanner`), mounting styles (top weld, base plate, side plate, angle, standoff, tread-side), and infill options (rails, vertical pickets, panels).
 
+- **Railing without a stair (`SteelRailing`, installed with V2):** The same railing along picked points on a platform, balcony, floor opening or ramp; open or closed line, any corner angle from 40°, or a wall handrail only.
+
 ---
 
 ## Technical Schematics

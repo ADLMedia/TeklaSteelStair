@@ -44,6 +44,8 @@
 - **İlk Rıht (Şap Payı):** Şap dökülmeden kurulan merdivenlerde ilk rıht şap kalınlığı kadar yüksek olur, diğer rıhtlar eşit kalır.
 - **Parametrik Korkuluk (`SteelStairPro` V2):** Küpeşte, dikme yerleşimi, bağlantı stilleri (üstten kaynak, taban plakalı, yan plakalı, köşebentli, standoff, basamak yanından) ve dolgu tipleri (ara kayıt, dikey çubuk, panel).
 
+- **Merdivensiz korkuluk (`SteelRailing`, V2 ile kurulur):** Aynı korkuluk; platform, balkon, döşeme boşluğu veya rampa kenarında seçilen noktalara kurulur. Açık veya kapalı hat, 40°'den büyük her köşe açısı, istenirse yalnız duvar küpeştesi.
+
 ---
 
 ## Teknik Şematikler
